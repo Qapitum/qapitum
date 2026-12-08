@@ -124,14 +124,25 @@ describe("@qapitum/crypto: NIST FIPS 204 ML-DSA & Fireblocks pkBlob interoperabi
     expect(tsBlob.blob[0]).toBe(0x00);
     expect(tsBlob.seedVerified).toBe(true);
 
-    // Cross-validate against upstream Python prepare/prepare.py
+    // Cross-validate against upstream Python prepare/prepare.py (python3 on Linux/macOS, python on Windows)
     const preparePy = path.resolve(
       __dirname,
       "../../../contracts/prepare/prepare.py"
     );
-    const pyHex = execFileSync("python", [preparePy, kp.publicKeyHex], {
-      encoding: "utf8",
-    }).trim();
+    let pyHex = "";
+    for (const bin of ["python3", "python"]) {
+      try {
+        pyHex = execFileSync(bin, [preparePy, kp.publicKeyHex], {
+          encoding: "utf8",
+        }).trim();
+        if (pyHex) break;
+      } catch {
+        // try next interpreter name
+      }
+    }
+    if (!pyHex) {
+      throw new Error("Neither python3 nor python interpreter found in PATH");
+    }
 
     expect(tsBlob.blobHex.toLowerCase()).toBe(`0x${pyHex.toLowerCase()}`);
 

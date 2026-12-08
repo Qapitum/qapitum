@@ -26,9 +26,9 @@ jobs:
       - name: Typecheck workspace packages
         run: pnpm -r typecheck
       - name: Run @qapitum/crypto FIPS 204 & backup tests
-        run: pnpm --filter @qapitum/crypto test
+        run: pnpm test:crypto
       - name: Run @qapitum/sdk accounting & demo engine tests
-        run: pnpm --filter @qapitum/sdk test
+        run: pnpm test:sdk
       - name: Run PGlite PostgreSQL RLS & chain-reorg tests
         run: pnpm test:supabase
       - name: Build Next.js production web app
