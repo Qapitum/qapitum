@@ -1,0 +1,54 @@
+{
+  "measuredAt": "2026-12-07T21:40:59.905Z",
+  "verifierUpstream": {
+    "repository": "https://github.com/fireblocks-labs/evm-ml-dsa-verifier",
+    "pinnedCommit": "cca262b537a5ac2ee55efb427e5c61de0308e566",
+    "license": "MIT",
+    "evmTarget": "cancun"
+  },
+  "localCryptoBenchmarks": {
+    "mldsa44": {
+      "publicKeyBytes": 1312,
+      "secretKeyBytes": 2560,
+      "signatureBytes": 2420,
+      "pkBlobBytes": 20545,
+      "keygenMs": 3.01,
+      "signMs": 2.32,
+      "verifyMs": 3.17,
+      "pkBlobPrepareMs": 7.07
+    },
+    "mldsa65": {
+      "publicKeyBytes": 1952,
+      "secretKeyBytes": 4032,
+      "signatureBytes": 3309,
+      "keygenMs": 2.97,
+      "signMs": 18.99,
+      "verifyMs": 2.39
+    }
+  },
+  "evmGasBenchmarks": {
+    "deployments": {
+      "f1600Helper": 4716360,
+      "mldsa44Verifier": 5175028,
+      "pqVerifierAdapter": 487056,
+      "morphoAdapter": 820523,
+      "vaultFactory": 3309991
+    },
+    "operations": {
+      "deployPkBlob20545Bytes": 5002809,
+      "createVaultWithMlDsaEnrollment": 4142437,
+      "depositToMorphoVaultV2": 218916,
+      "withdrawAssetsWithOnchainMlDsaVerify": 1570637,
+      "rotatePqKeyWithOnchainMlDsaVerify": 1962296
+    }
+  },
+  "contractRuntimeSizesBytes": {
+    "f1600Helper": 21622,
+    "mldsa44Verifier": 24032,
+    "pqVerifierAdapter": 1979,
+    "morphoAdapter": 3432,
+    "vaultFactory": 15158,
+    "qapitumVault": 9643,
+    "eip170Limit": 24576
+  }
+}

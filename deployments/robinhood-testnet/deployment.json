@@ -1,0 +1,19 @@
+{
+  "network": "robinhood-testnet",
+  "chainId": 46630,
+  "rpcUrl": "https://rpc.testnet.chain.robinhood.com",
+  "explorerUrl": "https://explorer.testnet.chain.robinhood.com",
+  "environmentMode": "testnet",
+  "rpcVerifiedAt": "2026-12-07T21:40:59.905Z",
+  "latestObservedBlock": 162305631,
+  "qapitumContractsDeployed": false,
+  "deploymentStatusReason": "No funded Robinhood Chain Testnet deployer key is configured in this environment. Deployer script contracts/script/DeployQapitum.s.sol is ready and verified on Cancun EVM.",
+  "deployCommand": "forge script script/DeployQapitum.s.sol:DeployQapitum --rpc-url https://rpc.testnet.chain.robinhood.com --broadcast",
+  "contracts": {
+    "f1600Helper": null,
+    "mldsa44Verifier": null,
+    "pqVerifierAdapter": null,
+    "morphoAdapter": null,
+    "vaultFactory": null
+  }
+}

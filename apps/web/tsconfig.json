@@ -1,0 +1,40 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "noEmit": true,
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@qapitum/config": [
+        "../../packages/config/src/index.ts"
+      ],
+      "@qapitum/crypto": [
+        "../../packages/crypto/src/index.ts"
+      ],
+      "@qapitum/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ],
+      "@qapitum/ui": [
+        "../../packages/ui/src/index.ts"
+      ]
+    },
+    "allowJs": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

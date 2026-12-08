@@ -1,0 +1,465 @@
+@import "tailwindcss";
+
+@source "../../../../packages/ui/src";
+
+@theme inline {
+  --font-sans: var(--qp-font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--qp-font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--qp-font-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --color-page: var(--qp-page);
+  --color-surface: var(--qp-surface);
+  --color-sunken: var(--qp-sunken);
+  --color-fg: var(--qp-fg);
+  --color-fg-2: var(--qp-fg-2);
+  --color-fg-3: var(--qp-fg-3);
+  --color-line: var(--qp-line);
+  --color-line-strong: var(--qp-line-strong);
+  --color-accent: var(--qp-accent);
+  --color-accent-soft: var(--qp-accent-soft);
+  --color-gold: var(--qp-gold);
+  --color-gold-soft: var(--qp-gold-soft);
+  --color-ok: var(--qp-ok);
+  --color-ok-soft: var(--qp-ok-soft);
+  --color-bad: var(--qp-bad);
+  --color-bad-soft: var(--qp-bad-soft);
+
+  --color-ink: #080a0d;
+  --color-navy: #141c29;
+  --color-paper: #f7f6f2;
+  --color-carbon: #20242a;
+  --color-porcelain: #f4f4f6;
+  --color-silver: #aeb7c6;
+  --color-spectral: #8ca9da;
+  --color-champagne: #e5bb83;
+  --color-action: #304f93;
+}
+
+:root {
+  --brand-text-gradient: linear-gradient(100deg, #f4f4f6 0%, #c2d0e8 28%, #8ca9da 56%, #e5bb83 100%);
+}
+
+/* Theme scopes. Every component reads these tokens, so a section only declares its theme. */
+:root,
+.qp-theme-light {
+  --qp-page: #f7f6f2;
+  --qp-surface: #ffffff;
+  --qp-sunken: #f1f0eb;
+  --qp-fg: #20242a;
+  --qp-fg-2: #454b55;
+  --qp-fg-3: #626872;
+  --qp-line: #dfe1e3;
+  --qp-line-strong: #c9ccd1;
+  --qp-accent: #304f93;
+  --qp-accent-soft: #e8edf7;
+  --qp-gold: #84602e;
+  --qp-gold-soft: #f6eddf;
+  --qp-ok: #1d6b45;
+  --qp-ok-soft: #e4f1ea;
+  --qp-bad: #a3393a;
+  --qp-bad-soft: #f8e7e6;
+  --qp-btn-bg: #080a0d;
+  --qp-btn-fg: #ffffff;
+  --qp-btn-hover: #20242a;
+  --qp-focus: #304f93;
+  color-scheme: light;
+  color: var(--qp-fg);
+}
+
+.qp-theme-dark,
+.qp-theme-navy {
+  --qp-page: #080a0d;
+  --qp-surface: #10141a;
+  --qp-sunken: #0c0f13;
+  --qp-fg: #f4f4f6;
+  --qp-fg-2: #c3c9d3;
+  --qp-fg-3: #aeb7c6;
+  --qp-line: #303640;
+  --qp-line-strong: #454c58;
+  --qp-accent: #8ca9da;
+  --qp-accent-soft: #172133;
+  --qp-gold: #e5bb83;
+  --qp-gold-soft: #241d13;
+  --qp-ok: #82cfa6;
+  --qp-ok-soft: #10221a;
+  --qp-bad: #f0a3a0;
+  --qp-bad-soft: #2a1414;
+  --qp-btn-bg: #f4f4f6;
+  --qp-btn-fg: #20242a;
+  --qp-btn-hover: #ffffff;
+  --qp-focus: #8ca9da;
+  color-scheme: dark;
+  color: var(--qp-fg);
+}
+
+.qp-theme-navy {
+  --qp-page: #141c29;
+  --qp-surface: #1a2433;
+  --qp-sunken: #111824;
+  --qp-line: #2c3747;
+}
+
+@layer base {
+* {
+  box-sizing: border-box;
+}
+
+/* Brand typography has no oblique styles: every element renders upright. */
+*,
+*::before,
+*::after {
+  font-style: normal !important;
+  font-synthesis: none;
+}
+
+html {
+  background-color: #080a0d;
+}
+
+body {
+  background-color: var(--qp-page);
+  color: var(--qp-fg);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.tabular-nums,
+.qp-num {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(140, 169, 218, 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--qp-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+a {
+  text-underline-offset: 4px;
+}
+
+}
+
+/* Components sit in their own layer so Tailwind utilities can still override them. */
+@layer components {
+.qp-theme-light,
+.qp-theme-dark,
+.qp-theme-navy {
+  background-color: var(--qp-page);
+}
+
+/* Layout */
+.qp-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+@media (min-width: 768px) {
+  .qp-container {
+    padding-inline: 40px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .qp-container {
+    padding-inline: 64px;
+  }
+}
+
+.qp-section {
+  padding-block: 64px;
+}
+
+@media (min-width: 1024px) {
+  .qp-section {
+    padding-block: 120px;
+  }
+}
+
+/* Display type */
+.qp-display-xl {
+  font-size: clamp(42px, 6.4vw, 92px);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-weight: 400;
+}
+
+.qp-display-lg {
+  font-size: clamp(34px, 4.4vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  font-weight: 400;
+}
+
+.qp-display-md {
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 400;
+}
+
+/* Signature headline gradient: large display text in dark brand sections only */
+.hero-title-accent {
+  color: #d7dde8;
+}
+
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .hero-title-accent {
+    background-image: var(--brand-text-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .hero-title-accent {
+    background: none;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+
+.qp-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--qp-fg-3);
+}
+
+.qp-lede {
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--qp-fg-2);
+}
+
+/* Surfaces: solid, bordered, no blur */
+.qp-card {
+  background: var(--qp-surface);
+  border: 1px solid var(--qp-line);
+  border-radius: 12px;
+}
+
+.qp-card-emphasis {
+  background: var(--qp-surface);
+  border: 1px solid var(--qp-line-strong);
+  border-radius: 12px;
+}
+
+.qp-card-warning {
+  background: var(--qp-gold-soft);
+  border: 1px solid color-mix(in oklab, var(--qp-gold) 40%, transparent);
+  border-radius: 12px;
+}
+
+/* Elevated document panel: hairline border plus a long, soft drop for physical depth */
+.qp-panel {
+  background: var(--qp-surface);
+  border: 1px solid var(--qp-line);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px rgba(16, 20, 26, 0.04),
+    0 28px 56px -36px rgba(16, 20, 26, 0.22);
+}
+
+.qp-theme-dark .qp-panel,
+.qp-theme-navy .qp-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 28px 56px -36px rgba(0, 0, 0, 0.7);
+}
+
+/* Ink instrument panel used for specifications and live cryptography on paper pages */
+.qp-instrument {
+  border-radius: 16px;
+  border: 1px solid #1d2229;
+  background-color: #080a0d;
+  background-image: linear-gradient(180deg, #10141a 0%, #080a0d 62%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 4px rgba(8, 10, 13, 0.08),
+    0 40px 80px -48px rgba(8, 10, 13, 0.6);
+}
+
+.qp-figure {
+  font-size: clamp(32px, 3.4vw, 50px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.qp-figure-unit {
+  font-size: 0.42em;
+  letter-spacing: -0.01em;
+  margin-left: 0.18em;
+  color: var(--qp-fg-3);
+}
+
+.qp-card-link {
+  transition: border-color 160ms ease;
+}
+
+.qp-card-link:hover {
+  border-color: var(--qp-line-strong);
+}
+
+/* Actions */
+.qp-btn-primary {
+  background: var(--qp-btn-bg);
+  color: var(--qp-btn-fg);
+  border: 1px solid var(--qp-btn-bg);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.qp-btn-primary:hover:not(:disabled) {
+  background: var(--qp-btn-hover);
+  border-color: var(--qp-btn-hover);
+}
+
+.qp-btn-secondary {
+  background: transparent;
+  color: var(--qp-fg);
+  border: 1px solid var(--qp-line-strong);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.qp-btn-secondary:hover:not(:disabled) {
+  border-color: var(--qp-fg-3);
+  background: color-mix(in oklab, var(--qp-fg) 4%, transparent);
+}
+
+.qp-link {
+  color: var(--qp-fg);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 5px;
+  transition: text-decoration-color 160ms ease;
+}
+
+.qp-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.qp-input {
+  width: 100%;
+  border-radius: 8px;
+  background: var(--qp-surface);
+  border: 1px solid var(--qp-line-strong);
+  color: var(--qp-fg);
+  padding: 0.75rem 0.9rem;
+  font-size: 0.9375rem;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.qp-input:focus {
+  border-color: var(--qp-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--qp-accent) 18%, transparent);
+}
+
+.qp-code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.08em 0.36em;
+  border-radius: 5px;
+  background: var(--qp-sunken);
+  border: 1px solid var(--qp-line);
+  color: var(--qp-fg);
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.qp-rule {
+  height: 1px;
+  background: var(--qp-line);
+}
+
+input[type="range"] {
+  accent-color: var(--qp-accent);
+}
+
+/* Original raster brandmark on dark surfaces: its black field merges into the ink background. */
+/* Artwork */
+.qp-art {
+  position: relative;
+  overflow: hidden;
+  background-color: #141c29;
+}
+
+.qp-art > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes qp-reveal {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes qp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.qp-reveal {
+  animation: qp-reveal 1400ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+
+.qp-rise {
+  animation: qp-rise 800ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

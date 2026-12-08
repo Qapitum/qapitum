@@ -1,0 +1,40 @@
+{
+  "network": "robinhood-mainnet",
+  "chainId": 4663,
+  "rpcUrl": "https://rpc.mainnet.chain.robinhood.com",
+  "explorerUrl": "https://robinhoodchain.blockscout.com",
+  "environmentMode": "mainnet-read-only",
+  "releaseGateStatus": "READ_ONLY_PRE_AUDIT",
+  "financialWritesEnabled": false,
+  "rpcVerifiedAt": "2026-12-07T21:40:59.905Z",
+  "latestObservedBlock": 132573061,
+  "verifiedExternalContracts": {
+    "usdg": {
+      "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+      "symbol": "USDG",
+      "decimals": 6,
+      "verifiedSource": "https://docs.robinhood.com/chain/contracts/"
+    },
+    "morphoCore": {
+      "address": "0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010",
+      "verifiedSource": "https://robinhoodchain.blockscout.com"
+    },
+    "steakhouseUsdgVaultV2": {
+      "address": "0xBeEff033F34C046626B8D0A041844C5d1A5409dd",
+      "name": "Steakhouse USDG",
+      "symbol": "steakUSDG",
+      "decimals": 18,
+      "liveTotalAssetsRaw6Dec": "539450969853516",
+      "liveTotalAssetsUsdg": 539450969.853516,
+      "verifiedSource": "https://api.morpho.org/graphql"
+    }
+  },
+  "qapitumContractsDeployed": false,
+  "contracts": {
+    "f1600Helper": null,
+    "mldsa44Verifier": null,
+    "pqVerifierAdapter": null,
+    "morphoAdapter": null,
+    "vaultFactory": null
+  }
+}

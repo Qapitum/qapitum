@@ -1,0 +1,58 @@
+name: Qapitum CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typescript-and-crypto:
+    name: Hygiene, Typecheck, Crypto, SDK, PGlite & Web Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check brand casing and copy hygiene
+        run: node scripts/check-copy-hygiene.mjs
+      - name: Typecheck workspace packages
+        run: pnpm -r typecheck
+      - name: Run @qapitum/crypto FIPS 204 & backup tests
+        run: pnpm --filter @qapitum/crypto test
+      - name: Run @qapitum/sdk accounting & demo engine tests
+        run: pnpm --filter @qapitum/sdk test
+      - name: Run PGlite PostgreSQL RLS & chain-reorg tests
+        run: pnpm test:supabase
+      - name: Build Next.js production web app
+        run: pnpm --filter @qapitum/web build
+
+  foundry-and-interop:
+    name: Foundry Cancun EVM & JS-Solidity ML-DSA-44 Interop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: nightly
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run Foundry unit, fuzz & invariant tests
+        working-directory: contracts
+        run: forge test --no-match-contract RobinhoodMainnetForkTest -vv
+      - name: Run live TypeScript -> Anvil EVM ML-DSA-44 interoperability test
+        run: pnpm test:interop

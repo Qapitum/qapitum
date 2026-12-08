@@ -1,0 +1,39 @@
+{
+  "name": "qapitum",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Qapitum: Non-custodial post-quantum protected USDG yield protocol built for Robinhood Chain.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qapitum/qapitum.git"
+  },
+  "homepage": "https://qapitum.tech",
+  "packageManager": "pnpm@10.6.5",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --filter @qapitum/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "node scripts/check-copy-hygiene.mjs && pnpm -r typecheck",
+    "test": "vitest run",
+    "test:crypto": "vitest run packages/crypto",
+    "test:sdk": "vitest run packages/sdk",
+    "test:supabase": "vitest run supabase/tests",
+    "test:interop": "vitest run tests/interoperability",
+    "test:contracts": "powershell -NoProfile -File scripts/run-forge-tests.ps1",
+    "benchmark:local": "tsx scripts/benchmark-local-evm.ts",
+    "cli": "tsx packages/sdk/src/cli.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "@playwright/test": "1.51.1",
+    "@types/node": "22.15.0",
+    "tsx": "4.19.4",
+    "typescript": "5.9.3",
+    "viem": "2.58.1",
+    "vitest": "3.1.3"
+  }
+}

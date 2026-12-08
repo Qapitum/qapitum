@@ -1,0 +1,64 @@
+{
+  "network": "local-anvil",
+  "chainId": 31337,
+  "rpcUrl": "http://127.0.0.1:8545",
+  "environmentMode": "demo-local-evm",
+  "verifiedAt": "2026-12-07T21:40:59.905Z",
+  "contracts": {
+    "f1600Helper": {
+      "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+      "txHash": "0x1b4c610f215ab3467e025be46803bc81b9113d277c26fb02eb07143132358d19",
+      "gasUsed": 4716360,
+      "runtimeBytes": 21622
+    },
+    "mldsa44Verifier": {
+      "address": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+      "txHash": "0xf9f87f36fb60b0ffb87b30bced29e29d290c4fd38936a5a98d29b903d2afbf37",
+      "gasUsed": 5175028,
+      "runtimeBytes": 24032
+    },
+    "pqVerifierAdapter": {
+      "address": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0",
+      "txHash": "0xce092b941e8365e7b73338b5c2d3d36d7a34e8182646e1f2ce0d317871a20c20",
+      "gasUsed": 487056,
+      "runtimeBytes": 1979
+    },
+    "testnetUsdg": {
+      "address": "0xcf7ed3acca5a467e9e704c703e8d87f634fb0fc9",
+      "txHash": "0x61d1ec751021760d146f39405a08ee7777ba1873fae2c609962f9f8537be4257",
+      "gasUsed": 666382,
+      "runtimeBytes": 2378
+    },
+    "testnetMorphoVaultV2": {
+      "address": "0xdc64a140aa3e981100a9beca4e685f962f0cf6c9",
+      "txHash": "0x29c77c1e3028dcbec2eaeb64308c9f2abff839363a38e38bc8cb66772bf75829",
+      "gasUsed": 1296652,
+      "runtimeBytes": 5168
+    },
+    "morphoAdapter": {
+      "address": "0x5fc8d32690cc91d4c39d9d3abcbd16989f875707",
+      "txHash": "0x764fbea4cdada86f2649970d3ff44348645e27d3d5b6e1a3569d9a3ad35a626e",
+      "gasUsed": 820523,
+      "runtimeBytes": 3432
+    },
+    "vaultFactory": {
+      "address": "0x0165878a594ca255338adfa4d48449f69242eb8f",
+      "txHash": "0x512a560d89da0b2c3693ec157e26cc51b17133c23395847c8fd2bcc98921dd0e",
+      "gasUsed": 3309991,
+      "runtimeBytes": 15158
+    },
+    "sampleVault": {
+      "address": "0xB02cB9C79f40a604bfA9d97b1bb323c5fc072B27",
+      "pkBlobAddress": "0x3b02ff1e626ed7a8fd6ec5299e2c54e1421b626b",
+      "createVaultTxHash": "0x32eaedeb0e7337bffe3dc999095ee6c9336d89708385b97d1ec7ec89dbbe312d",
+      "runtimeBytes": 9643
+    }
+  },
+  "operationGasBenchmarks": {
+    "deployPkBlob20545Bytes": 5002809,
+    "createVaultWithMlDsaEnrollment": 4142437,
+    "depositToMorphoVaultV2": 218916,
+    "withdrawAssetsWithOnchainMlDsaVerify": 1570637,
+    "rotatePqKeyWithOnchainMlDsaVerify": 1962296
+  }
+}
