@@ -91,10 +91,10 @@ export function SiteFooter() {
                 <span>@qapitum</span>
               </a>
               <a
-                href={GITHUB_ORG_URL}
+                href={GITHUB_REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Qapitum on GitHub"
+                aria-label="Qapitum repository on GitHub"
                 className="inline-flex items-center gap-2 h-9 px-3.5 rounded-[8px] border border-line hover:border-line-strong text-[13px] text-fg-2 hover:text-fg transition-colors"
               >
                 <GitHubIcon className="w-4 h-4" />
@@ -150,12 +150,12 @@ export function SiteFooter() {
                 x.com/qapitum
               </a>
               <a
-                href={GITHUB_ORG_URL}
+                href={GITHUB_REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-fg-3 hover:text-fg transition-colors"
               >
-                github.com/Qapitum
+                github.com/Qapitum/qapitum
               </a>
             </div>
           </div>
