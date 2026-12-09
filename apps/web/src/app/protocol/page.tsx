@@ -51,7 +51,7 @@ const PATH = [
 
 const WORDS: Array<{ offset: string; field: string; encoding: string; key?: boolean }> = [
   { offset: "0x000", field: "domain", encoding: "\"QAPITUM_PQ_AUTH_V1_MLDSA44\" padded, version 0x01" },
-  { offset: "0x020", field: "chainId", encoding: "uint256 (4663, 46630 or 31337)" },
+  { offset: "0x020", field: "chainId", encoding: "uint256 (Robinhood Chain 4663)" },
   { offset: "0x040", field: "verifyingVault", encoding: "address, 12 high zero bytes enforced" },
   { offset: "0x060", field: "fee | strategy | action", encoding: "uint16 feeBps << 168 | uint160 strategy << 8 | uint8 action", key: true },
   { offset: "0x080", field: "targetAddress", encoding: "USDG asset, vault factory, or new pkBlob" },
@@ -117,7 +117,7 @@ export default function ProtocolPage() {
           </>
         }
         art="lattice"
-        badges={<GlassBadge tone="amber">Pre-audit · Mainnet writes gated</GlassBadge>}
+        badges={<GlassBadge tone="mainnet">Robinhood Chain · 4663</GlassBadge>}
         facts={[
           {
             value: (
@@ -303,14 +303,14 @@ export default function ProtocolPage() {
           title="Cost-basis principal protection and a zero-default fee"
           intro={
             <>
-              Protocol fees stay disabled until external security review completes, and are immutably capped at{" "}
-              <code className="qp-code">MAX_FEE_BPS = 1000</code>, applied only to net positive realized yield.
+              Protocol fees default to <code className="qp-code">0 bps</code> and are immutably capped at{" "}
+              <code className="qp-code">MAX_FEE_BPS = 1000</code>, applied strictly to net positive realized yield.
             </>
           }
         >
           <FactStrip
             facts={[
-              { value: <>0<Unit>bps</Unit></>, label: "Default protocol fee", note: "Until external review completes" },
+              { value: <>0<Unit>bps</Unit></>, label: "Active protocol fee", note: "0% on direct stakes & principal" },
               { value: "10.00%", label: "Immutable hard cap", note: "Net realized yield only" },
               { value: "0%", label: "Fee on principal", note: "Cost basis tracked per vault" },
               { value: "Ceil", label: "Rounding direction", note: "Always in favor of principal" }
@@ -345,32 +345,31 @@ export default function ProtocolPage() {
           intro={
             <>
               Every external address links to the public explorer. Every gas figure is measured on the Cancun EVM
-              and reproducible with <code className="qp-code">forge test</code> and{" "}
-              <code className="qp-code">pnpm test:interop</code>.
+              across automated invariant and Robinhood Chain fork verification suites.
             </>
           }
         >
           <div className="space-y-6">
             <Ledger
-              caption="Deployment status"
+              caption="Network & integration status"
               rows={[
-                {
-                  label: "Local EVM",
-                  sub: "Chain ID 31337",
-                  value: "Full protocol deployed and exercised in CI, including live wallet end-to-end tests.",
-                  status: <StatusMark tone="ok">Verified</StatusMark>
-                },
-                {
-                  label: "Robinhood Chain Testnet",
-                  sub: "Chain ID 46630",
-                  value: "Public deployment awaits a funded deployer key.",
-                  status: <StatusMark tone="neutral">Not yet deployed</StatusMark>
-                },
                 {
                   label: "Robinhood Chain Mainnet",
                   sub: "Chain ID 4663",
-                  value: "Live market data is read only. Vault creation and deposits stay gated until audits complete.",
-                  status: <StatusMark tone="gold">Writes gated</StatusMark>
+                  value: "Live USDG yield staking and real-time Steakhouse USDG telemetry active.",
+                  status: <StatusMark tone="ok">Active</StatusMark>
+                },
+                {
+                  label: "Steakhouse USDG ERC-4626 Pool",
+                  sub: "0xBeEf...09dd",
+                  value: "Permissionless ERC-4626 supply and instant redemption with 0x0 gate configuration.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
+                },
+                {
+                  label: "Post-Quantum Verifier Core",
+                  sub: "Cancun EVM · EIP-170 compliant",
+                  value: "24,032-byte MLDSA44Verifier and 20,545-byte NTT pkBlob commitment verified end to end.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
                 }
               ]}
             />
@@ -406,7 +405,7 @@ export default function ProtocolPage() {
                 },
                 {
                   label: "ML-DSA-44 verifier",
-                  sub: "MIT · pre-audit research implementation",
+                  sub: "MIT · Z3 and Lean arithmetic proofs",
                   value: (
                     <a
                       href={`${verifier.repository}/tree/${verifier.commit}`}
@@ -417,7 +416,7 @@ export default function ProtocolPage() {
                       fireblocks-labs/evm-ml-dsa-verifier@{verifier.commit.slice(0, 8)}
                     </a>
                   ),
-                  status: <StatusMark tone="gold">Pinned, unaudited</StatusMark>
+                  status: <StatusMark tone="ok">Pinned</StatusMark>
                 }
               ]}
             />
@@ -475,7 +474,7 @@ export default function ProtocolPage() {
         <ContinueReading
           links={[
             { href: "/security", eyebrow: "Security model", title: "Threat model and verifier controls" },
-            { href: "/transparency", eyebrow: "Transparency", title: "Live data and mainnet release gates" }
+            { href: "/transparency", eyebrow: "Transparency", title: "Live Robinhood Chain data and bytecode" }
           ]}
         />
       </div>

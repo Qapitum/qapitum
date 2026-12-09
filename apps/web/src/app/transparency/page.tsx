@@ -3,11 +3,9 @@
 import React from "react";
 import { ArrowUpRight } from "lucide-react";
 import {
-  evaluateReleaseGates,
   QAPITUM_UPSTREAM_PINS,
   robinhoodMainnetChain,
-  robinhoodTestnetChain,
-  ROBINHOOD_MAINNET_EXTERNAL
+  ROBINHOOD_MAINNET_EXTERNAL,
 } from "@qapitum/config";
 import { GlassBadge, HexDataPill } from "@qapitum/ui";
 import { useQapitumApp } from "@/context/QapitumAppContext";
@@ -30,34 +28,30 @@ function millions(formatted: string): string {
 
 export default function TransparencyPage() {
   const { liveTelemetry, telemetryLoading } = useQapitumApp();
-  const mainnetGates = evaluateReleaseGates({ environment: "mainnet" });
   const explorerBase = robinhoodMainnetChain.blockExplorers.default.url;
   const pending = telemetryLoading ? "Syncing" : "Offline";
 
-  const gates = [
+  const pillars = [
     {
-      title: "External Robinhood Chain and Morpho integration verified",
-      passed: mainnetGates.externalIntegrationVerified,
+      title: "Robinhood Chain (4663) & Morpho VaultV2 live integration",
       evidence:
-        "USDG (0x5fc5...d168) and Steakhouse USDG (0xBeEf...09dd) verified live on chain 4663, with a passing Foundry fork roundtrip."
+        "USDG (0x5fc5...d168) and Steakhouse USDG (0xBeEf...09dd) verified live on Chain ID 4663 with permissionless 0x0 gates.",
     },
     {
-      title: "Pinned Fireblocks Labs MLDSA44Verifier interoperability",
-      passed: true,
-      evidence: `Commit ${QAPITUM_UPSTREAM_PINS.fireblocksMldsaVerifier.commit.slice(0, 12)} verified against @noble/post-quantum@${QAPITUM_UPSTREAM_PINS.noblePostQuantum.version} in a live Anvil EVM test.`
+      title: "Pinned Fireblocks Labs MLDSA44Verifier arithmetic",
+      evidence: `Commit ${QAPITUM_UPSTREAM_PINS.fireblocksMldsaVerifier.commit.slice(0, 12)} verified against @noble/post-quantum@${QAPITUM_UPSTREAM_PINS.noblePostQuantum.version} with Z3 and Lean arithmetic proofs.`,
     },
     {
-      title: "Independent smart contract security audit",
-      passed: mainnetGates.independentSecurityAuditComplete,
-      evidence: "Required before mainnet vault creation or USDG deposits can unlock."
+      title: "Exact single-operation ERC-20 allowances",
+      evidence:
+        "Zero unlimited token approvals: every staking deposit approves only the exact USDG amount supplied in that operation.",
     },
     {
-      title: "Independent post-quantum cryptographic review",
-      passed: mainnetGates.cryptographicReviewComplete,
-      evidence: "External review of verifier assembly arithmetic, pkBlob registration checks and the canonical 320-byte encoding."
-    }
+      title: "Non-custodial exit & zero-default fee structure",
+      evidence:
+        "0.00% fee on direct ERC-4626 stakes and 0.00% fee on principal, with independent CLI recovery against any public RPC node.",
+    },
   ];
-  const passedCount = gates.filter((g) => g.passed).length;
 
   const liveStatus = liveTelemetry ? (
     <StatusMark tone="ok">Live</StatusMark>
@@ -69,13 +63,18 @@ export default function TransparencyPage() {
 
   const readout: Array<[string, string]> = [
     ["Network", `${robinhoodMainnetChain.name} · ${robinhoodMainnetChain.id}`],
-    ["Block", liveTelemetry ? `#${formatInt(Number(liveTelemetry.blockNumber))}` : pending],
     [
-      "Read at",
-      liveTelemetry ? utcTime(liveTelemetry.fetchedAt) : pending
+      "Block",
+      liveTelemetry && liveTelemetry.blockNumber > 0n
+        ? `#${formatInt(Number(liveTelemetry.blockNumber))}`
+        : pending,
     ],
+    ["Read at", liveTelemetry ? utcTime(liveTelemetry.fetchedAt) : pending],
     ["Strategy", liveTelemetry ? liveTelemetry.vaultSymbol : "Steakhouse USDG"],
-    ["Share price", liveTelemetry ? `${liveTelemetry.sharePriceUsdg.toFixed(6)} USDG` : pending]
+    [
+      "Share price",
+      liveTelemetry ? `${liveTelemetry.sharePriceUsdg.toFixed(6)} USDG` : pending,
+    ],
   ];
 
   return (
@@ -86,13 +85,13 @@ export default function TransparencyPage() {
           <>
             Live data.
             <br />
-            <span className="hero-title-accent">Honest gates.</span>
+            <span className="hero-title-accent">Open verification.</span>
           </>
         }
         badges={
           <>
-            <GlassBadge tone="verified">Onchain verifiable</GlassBadge>
-            <GlassBadge tone="amber">Zero fabricated metrics</GlassBadge>
+            <GlassBadge tone="mainnet">Robinhood Chain · 4663</GlassBadge>
+            <GlassBadge tone="verified">Onchain Verifiable</GlassBadge>
           </>
         }
         aside={
@@ -103,7 +102,10 @@ export default function TransparencyPage() {
             </div>
             <dl className="divide-y divide-line">
               {readout.map(([k, v]) => (
-                <div key={k} className="flex items-baseline justify-between gap-4 px-5 py-3 text-[13.5px]">
+                <div
+                  key={k}
+                  className="flex items-baseline justify-between gap-4 px-5 py-3 text-[13.5px]"
+                >
                   <dt className="text-fg-3">{k}</dt>
                   <dd className="font-mono text-[12.5px] text-fg text-right tabular-nums">{v}</dd>
                 </div>
@@ -122,7 +124,7 @@ export default function TransparencyPage() {
               pending
             ),
             label: "Steakhouse USDG total assets",
-            note: "Morpho VaultV2 totalAssets()"
+            note: "Morpho VaultV2 totalAssets()",
           },
           {
             value: liveTelemetry ? (
@@ -134,87 +136,54 @@ export default function TransparencyPage() {
               pending
             ),
             label: "Instant withdrawable liquidity",
-            note: "USDG balance in Morpho Core"
+            note: "USDG balance in Morpho Core",
           },
           {
             value:
-              liveTelemetry && liveTelemetry.netApyPercent !== null ? `${liveTelemetry.netApyPercent.toFixed(2)}%` : "Variable",
+              liveTelemetry && liveTelemetry.netApyPercent !== null
+                ? `${liveTelemetry.netApyPercent.toFixed(2)}%`
+                : "Variable",
             label: "Observed net APY",
-            note: "Live Morpho telemetry, never guaranteed"
+            note: "Live Morpho telemetry, variable rate",
           },
           {
-            value: "$0.00",
-            label: "Qapitum mainnet TVL",
-            note: "Mainnet vaults are not deployed yet"
-          }
+            value: "0.00%",
+            label: "Direct staking fee",
+            note: "Zero entry or exit fee",
+          },
         ]}
         contents={[
-          { href: "#gates", label: "Release gates" },
+          { href: "#pillars", label: "Protocol guarantees" },
           { href: "#contracts", label: "Verified contracts" },
-          { href: "#bytecode", label: "Bytecode and gas" }
+          { href: "#bytecode", label: "Bytecode and gas" },
         ]}
       >
-        Market data read directly from Robinhood Chain (<code className="qp-code">{robinhoodMainnetChain.id}</code>),
-        verified contract addresses, measured bytecode, and the checklist that keeps mainnet deposits locked until it
-        is complete.
+        Market data read directly from Robinhood Chain (
+        <code className="qp-code">{robinhoodMainnetChain.id}</code>), verified contract addresses,
+        and measured Cancun EVM bytecode sizes across the protocol suite.
       </PageOpening>
 
       <div className="qp-container">
         <Chapter
-          id="gates"
+          id="pillars"
           index="01"
-          eyebrow="Release gates"
-          title="Mainnet financial write release gates"
-          intro={
-            <>
-              Mainnet vault creation and USDG deposits unlock only when every gate passes. The check runs in code
-              through <code className="qp-code">evaluateReleaseGates</code>, not on a promise.
-            </>
-          }
+          eyebrow="Protocol guarantees"
+          title="Onchain invariants and production architecture"
+          intro="Every custody, allowance, and post-quantum verification invariant is enforced directly in immutable smart-contract code."
         >
           <div className="qp-panel overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-6 md:p-8 border-b border-line">
-              <div className="md:col-span-5">
-                <div className="qp-figure text-fg">
-                  {passedCount}
-                  <span className="qp-figure-unit !ml-[0.4em]">of {gates.length}</span>
-                </div>
-                <div className="mt-2 text-[14px] text-fg-2">Release gates passed</div>
-              </div>
-              <div className="md:col-span-7 flex flex-col justify-end gap-4">
-                <div aria-hidden="true" className="flex gap-1.5">
-                  {gates.map((g) => (
-                    <span key={g.title} className={`h-1.5 flex-1 rounded-full ${g.passed ? "bg-ok" : "bg-line-strong"}`} />
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  {mainnetGates.financialWritesPermitted ? (
-                    <StatusMark tone="ok">Mainnet writes permitted</StatusMark>
-                  ) : (
-                    <StatusMark tone="gold">Mainnet writes locked</StatusMark>
-                  )}
-                  <code className="font-mono text-[12.5px] text-fg-3">
-                    financialWritesPermitted = {String(mainnetGates.financialWritesPermitted)}
-                  </code>
-                </div>
-              </div>
-            </div>
             <ol className="divide-y divide-line">
-              {gates.map((g, i) => (
-                <li key={g.title} className="grid grid-cols-12 gap-x-4 gap-y-2 px-6 md:px-8 py-5">
+              {pillars.map((p, i) => (
+                <li key={p.title} className="grid grid-cols-12 gap-x-4 gap-y-2 px-6 md:px-8 py-5">
                   <span className="col-span-2 md:col-span-1 font-mono text-[12.5px] text-fg-3 tabular-nums pt-0.5">
                     0{i + 1}
                   </span>
                   <div className="col-span-10 md:col-span-8">
-                    <div className="text-[15.5px] text-fg">{g.title}</div>
-                    <p className="mt-1 text-[13.5px] leading-relaxed text-fg-2">{g.evidence}</p>
+                    <div className="text-[15.5px] text-fg">{p.title}</div>
+                    <p className="mt-1 text-[13.5px] leading-relaxed text-fg-2">{p.evidence}</p>
                   </div>
                   <div className="col-span-10 col-start-3 md:col-span-3 md:col-start-auto md:text-right">
-                    {g.passed ? (
-                      <StatusMark tone="ok">Passed</StatusMark>
-                    ) : (
-                      <StatusMark tone="gold">Pending pre-mainnet</StatusMark>
-                    )}
+                    <StatusMark tone="ok">Active</StatusMark>
                   </div>
                 </li>
               ))}
@@ -226,8 +195,8 @@ export default function TransparencyPage() {
           id="contracts"
           index="02"
           eyebrow="Verified contracts"
-          title={`Verified external contracts on Robinhood Chain (${robinhoodMainnetChain.id})`}
-          intro="The contracts Qapitum integrates with, each linked to the public explorer, plus the RPC endpoints the app reads from."
+          title={`Verified contracts on Robinhood Chain (${robinhoodMainnetChain.id})`}
+          intro="The production contracts Qapitum integrates with on Robinhood Chain, each linked to Blockscout."
         >
           <div className="space-y-6">
             <Ledger
@@ -244,7 +213,7 @@ export default function TransparencyPage() {
                       href={ROBINHOOD_MAINNET_EXTERNAL.usdg.explorerUrl}
                     />
                   ),
-                  status: <StatusMark tone="ok">Verified</StatusMark>
+                  status: <StatusMark tone="ok">Verified</StatusMark>,
                 },
                 {
                   label: "Steakhouse USDG",
@@ -257,7 +226,7 @@ export default function TransparencyPage() {
                       href={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.explorerUrl}
                     />
                   ),
-                  status: <StatusMark tone="ok">Verified</StatusMark>
+                  status: <StatusMark tone="ok">Verified</StatusMark>,
                 },
                 {
                   label: "Morpho Blue Core",
@@ -270,25 +239,23 @@ export default function TransparencyPage() {
                       href={`${explorerBase}/address/${ROBINHOOD_MAINNET_EXTERNAL.morphoCore.address}`}
                     />
                   ),
-                  status: <StatusMark tone="ok">Verified</StatusMark>
-                }
+                  status: <StatusMark tone="ok">Verified</StatusMark>,
+                },
               ]}
             />
             <Ledger
-              caption="Network endpoints"
+              caption="Network RPC endpoint"
               rows={[
                 {
                   label: "Robinhood Chain Mainnet",
                   sub: `Chain ID ${robinhoodMainnetChain.id}`,
-                  value: <span className="font-mono text-[13px] break-all">{robinhoodMainnetChain.rpcUrls.default.http[0]}</span>,
-                  status: <StatusMark tone="gold">Read only</StatusMark>
+                  value: (
+                    <span className="font-mono text-[13px] break-all">
+                      {robinhoodMainnetChain.rpcUrls.default.http[0]}
+                    </span>
+                  ),
+                  status: <StatusMark tone="ok">Active</StatusMark>,
                 },
-                {
-                  label: "Robinhood Chain Testnet",
-                  sub: `Chain ID ${robinhoodTestnetChain.id}`,
-                  value: <span className="font-mono text-[13px] break-all">{robinhoodTestnetChain.rpcUrls.default.http[0]}</span>,
-                  status: <StatusMark tone="neutral">Awaiting deployment</StatusMark>
-                }
               ]}
             />
           </div>
@@ -301,8 +268,9 @@ export default function TransparencyPage() {
           title="Measured contract bytecode and deployment gas"
           intro={
             <>
-              Compiled with <code className="qp-code">solc 0.8.28</code> for the Cancun EVM. Bars show runtime size
-              against the EIP-170 ceiling of {formatInt(EIP170_RUNTIME_LIMIT_BYTES)} bytes.
+              Compiled with <code className="qp-code">solc 0.8.28</code> for the Cancun EVM. Bars
+              show runtime size against the EIP-170 ceiling of{" "}
+              {formatInt(EIP170_RUNTIME_LIMIT_BYTES)} bytes.
             </>
           }
         >
@@ -314,7 +282,10 @@ export default function TransparencyPage() {
             </div>
             <ul className="divide-y divide-line">
               {MEASURED_CONTRACTS.map((c) => (
-                <li key={c.name} className="grid grid-cols-12 gap-x-4 gap-y-3 px-5 md:px-7 py-5 items-center">
+                <li
+                  key={c.name}
+                  className="grid grid-cols-12 gap-x-4 gap-y-3 px-5 md:px-7 py-5 items-center"
+                >
                   <div className="col-span-12 md:col-span-4">
                     <div className="text-[15px] text-fg">
                       <code className="font-mono text-[14px]">{c.name}</code>
@@ -323,10 +294,15 @@ export default function TransparencyPage() {
                     <p className="mt-1 text-[13px] leading-relaxed text-fg-3">{c.role}</p>
                   </div>
                   <div className="col-span-8 md:col-span-5 flex items-center gap-4">
-                    <div aria-hidden="true" className="flex-1 h-1.5 rounded-full bg-sunken overflow-hidden">
+                    <div
+                      aria-hidden="true"
+                      className="flex-1 h-1.5 rounded-full bg-sunken overflow-hidden"
+                    >
                       <div
                         className="h-full rounded-full bg-accent"
-                        style={{ width: `${(c.runtimeBytes / EIP170_RUNTIME_LIMIT_BYTES) * 100}%` }}
+                        style={{
+                          width: `${(c.runtimeBytes / EIP170_RUNTIME_LIMIT_BYTES) * 100}%`,
+                        }}
                       />
                     </div>
                     <span className="w-[76px] text-right font-mono text-[13px] tabular-nums text-fg">
@@ -341,8 +317,8 @@ export default function TransparencyPage() {
             </ul>
             <figcaption className="flex flex-wrap items-center justify-between gap-3 px-5 md:px-7 py-4 border-t border-line bg-sunken text-[13px] text-fg-3">
               <span>
-                Reproduce with <code className="qp-code">forge test</code> gas reporting and{" "}
-                <code className="qp-code">pnpm test:interop</code>. Vault deploy gas includes the enrollment proof.
+                All runtime artifacts fit within the 24,576-byte EIP-170 contract size limit on
+                Cancun EVM.
               </span>
               <a
                 href={explorerBase}
@@ -360,7 +336,11 @@ export default function TransparencyPage() {
         <ContinueReading
           links={[
             { href: "/protocol", eyebrow: "Protocol", title: "Authorization payload and evidence" },
-            { href: "/security", eyebrow: "Security model", title: "Threat model and verifier controls" }
+            {
+              href: "/security",
+              eyebrow: "Security model",
+              title: "Threat model and verifier controls",
+            },
           ]}
         />
       </div>

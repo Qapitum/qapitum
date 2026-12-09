@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { Download, History, RefreshCw } from "lucide-react";
 import { GlassBadge, GlassButton, GlassCard, HexDataPill } from "@qapitum/ui";
 import { AppSubNav } from "@/components/layout/AppSubNav";
@@ -8,16 +8,22 @@ import { useQapitumApp } from "@/context/QapitumAppContext";
 import { buildExplorerTxUrl } from "@/lib/deployments";
 
 export default function AppActivityPage() {
-  const { mode, activeChainId, demoVault, onchainActivities, onchainLoading, refreshOnchainState } =
-    useQapitumApp();
+  const {
+    activeChainId,
+    directStakeActivities,
+    onchainActivities,
+    onchainLoading,
+    refreshOnchainState,
+  } = useQapitumApp();
 
-  const isDemo = mode === "demo";
-  const demoEntries = demoVault?.activities ?? [];
+  const mergedActivities = useMemo(() => {
+    const all = [...directStakeActivities, ...onchainActivities];
+    return all.sort((a, b) => Number(b.blockNumber - a.blockNumber));
+  }, [directStakeActivities, onchainActivities]);
 
   const handleExportAuditLog = () => {
-    const payload = isDemo ? demoEntries : onchainActivities;
     const json = JSON.stringify(
-      payload,
+      mergedActivities,
       (_k, v) => (typeof v === "bigint" ? v.toString() : v),
       2
     );
@@ -25,12 +31,10 @@ export default function AppActivityPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "qapitum-vault-audit-log.json";
+    a.download = "qapitum-onchain-activity.json";
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const hasEntries = isDemo ? demoEntries.length > 0 : onchainActivities.length > 0;
 
   return (
     <div className="qp-container pt-8 pb-16">
@@ -39,26 +43,23 @@ export default function AppActivityPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
-            Vault Cryptographic Audit Log
+            Onchain Staking & Vault Activity
           </h1>
           <p className="text-sm text-fg-2 mt-1">
-            Chronological ledger of vault deposits, Morpho share accruals, ML-DSA-44 exit
-            authorizations, and realized fee accounting.
+            Chronological Robinhood Chain ledger of Steakhouse USDG stakes, redemptions, and ML-DSA-44 authorized vault operations.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {!isDemo ? (
-            <GlassButton
-              variant="secondary"
-              size="sm"
-              disabled={onchainLoading}
-              onClick={() => void refreshOnchainState()}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${onchainLoading ? "animate-spin" : ""}`} />
-              Refresh Logs
-            </GlassButton>
-          ) : null}
-          {hasEntries ? (
+          <GlassButton
+            variant="secondary"
+            size="sm"
+            disabled={onchainLoading}
+            onClick={() => void refreshOnchainState()}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${onchainLoading ? "animate-spin" : ""}`} />
+            Refresh Logs
+          </GlassButton>
+          {mergedActivities.length > 0 ? (
             <GlassButton variant="secondary" size="sm" onClick={handleExportAuditLog}>
               <Download className="w-3.5 h-3.5" />
               Export JSON Ledger
@@ -67,67 +68,19 @@ export default function AppActivityPage() {
         </div>
       </div>
 
-      {!hasEntries ? (
+      {mergedActivities.length === 0 ? (
         <GlassCard tone="elevated" padding="lg" className="text-center py-12 space-y-2">
           <History className="w-7 h-7 text-accent mx-auto" />
-          <div className="text-sm font-medium text-fg">No Vault Events Recorded Yet</div>
+          <div className="text-sm font-medium text-fg">No Onchain Events Found</div>
           <p className="text-xs text-fg-3">
-            {isDemo
-              ? "Initialize your local ML-DSA-44 vault on the Overview tab to begin logging simulated events."
-              : "Deploy or load a personal QapitumVault onchain to inspect live contract event logs."}
+            Connect your wallet on Robinhood Chain (4663) and stake USDG on the Stake USDG tab to inspect live onchain transaction receipts here.
           </p>
         </GlassCard>
-      ) : isDemo ? (
-        <div className="space-y-3">
-          {demoEntries.map((entry) => (
-            <GlassCard key={entry.id} tone="obsidian" padding="md" className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <GlassBadge
-                    tone={
-                      entry.type === "withdrawn" || entry.type === "pq_key_rotated"
-                        ? "verified"
-                        : entry.type === "yield_accrued"
-                          ? "amber"
-                          : "neutral"
-                    }
-                  >
-                    {entry.type}
-                  </GlassBadge>
-                  <span className="text-xs text-fg-3">
-                    {new Date(entry.timestamp).toLocaleTimeString()}
-                  </span>
-                  {entry.nonce !== undefined ? (
-                    <span className="font-mono text-xs text-accent">Nonce #{entry.nonce}</span>
-                  ) : null}
-                </div>
-
-                <div className="font-mono text-xs text-fg">
-                  Amount: ${entry.assetsUsdg} USDG
-                  {entry.protocolFeeUsdg ? ` · Fee: $${entry.protocolFeeUsdg} USDG` : ""}
-                </div>
-              </div>
-
-              <div className="text-xs text-fg-2">{entry.summary}</div>
-
-              {entry.signatureDigest ? (
-                <div className="pt-1">
-                  <HexDataPill
-                    label="ML-DSA-44 Sig Digest"
-                    value={entry.signatureDigest}
-                    headChars={12}
-                    tailChars={8}
-                  />
-                </div>
-              ) : null}
-            </GlassCard>
-          ))}
-        </div>
       ) : (
         <div className="space-y-3">
-          {onchainActivities.map((item) => (
+          {mergedActivities.map((item) => (
             <GlassCard
-              key={`${item.txHash}-${item.type}`}
+              key={item.id}
               tone="obsidian"
               padding="md"
               className="space-y-2"
@@ -154,7 +107,10 @@ export default function AppActivityPage() {
                   href={buildExplorerTxUrl(activeChainId, item.txHash) ?? undefined}
                 />
               </div>
-              <div className="text-xs text-fg-2">{item.summary}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-2">
+                <span>{item.summary}</span>
+                <span className="font-mono font-medium text-fg">${item.assetsUsdg} USDG</span>
+              </div>
             </GlassCard>
           ))}
         </div>

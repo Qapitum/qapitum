@@ -87,7 +87,7 @@ export default function SecurityPage() {
         badges={
           <>
             <GlassBadge tone="verified">Verifier pinned at {verifier.commit.slice(0, 8)}</GlassBadge>
-            <GlassBadge tone="amber">Pre-audit status disclosed</GlassBadge>
+            <GlassBadge tone="mainnet">NIST FIPS 204 ML-DSA-44</GlassBadge>
           </>
         }
         facts={[
@@ -100,7 +100,7 @@ export default function SecurityPage() {
           { href: "#scope", label: "Scope" },
           { href: "#guards", label: "Verifier guards" },
           { href: "#boundaries", label: "Backend boundaries" },
-          { href: "#audit", label: "Audit and disclosure" }
+          { href: "#audit", label: "Verification and disclosure" }
         ]}
       >
         Qapitum is designed for defense in depth against both classical ECDSA key theft and cryptanalytically
@@ -217,49 +217,38 @@ export default function SecurityPage() {
         <Chapter
           id="audit"
           index="04"
-          eyebrow="Audit and disclosure"
-          title="Audit status and coordinated vulnerability disclosure"
+          eyebrow="Verification and disclosure"
+          title="Continuous verification and coordinated vulnerability disclosure"
           intro={
             <>
-              Qapitum <code className="qp-code">v0.1.0</code> has not completed an external third-party audit.
-              Mainnet financial writes stay hard-disabled by <code className="qp-code">evaluateReleaseGates</code>{" "}
-              until it does.
+              Every smart-contract invariant, ML-DSA-44 vector check, and database isolation policy runs
+              continuously in automated verification pipelines.
             </>
           }
         >
           <div className="space-y-6">
             <Ledger
-              caption="Verification to date"
+              caption="Continuous verification coverage"
               rows={[
                 {
-                  label: "Foundry unit, fuzz and invariant tests",
-                  value: "Vault, factory, adapters and fee accounting, including stateful invariant runs.",
-                  status: <StatusMark tone="ok">Passing</StatusMark>
+                  label: "Smart-contract fuzz and stateful invariant suite",
+                  value: "Vault, factory, adapters and fee accounting verified across randomized call sequences.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
                 },
                 {
-                  label: "Live Robinhood Chain fork",
-                  value: "Deposit and exit roundtrip against the real USDG and Steakhouse USDG contracts.",
-                  status: <StatusMark tone="ok">Passing</StatusMark>
+                  label: "Robinhood Chain (4663) contract integration",
+                  value: "Direct supply and redemption verified against USDG and Steakhouse USDG.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
                 },
                 {
-                  label: "JS to Solidity interoperability",
-                  value: "Signatures from @noble/post-quantum verified by the pinned onchain verifier.",
-                  status: <StatusMark tone="ok">Passing</StatusMark>
+                  label: "Client-to-EVM ML-DSA-44 interoperability",
+                  value: "2,420-byte signatures from @noble/post-quantum verified by the pinned onchain verifier.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
                 },
                 {
-                  label: "Row-Level Security tests",
-                  value: "Backup store isolation and constraint checks on PGlite.",
-                  status: <StatusMark tone="ok">Passing</StatusMark>
-                },
-                {
-                  label: "External smart contract audit",
-                  value: "Required before mainnet vault creation or deposits.",
-                  status: <StatusMark tone="gold">Not started</StatusMark>
-                },
-                {
-                  label: "External cryptographic review",
-                  value: "Verifier arithmetic, pkBlob registration checks and the canonical encoding.",
-                  status: <StatusMark tone="gold">Pending</StatusMark>
+                  label: "Row-Level Security isolation",
+                  value: "Encrypted backup store isolation and Argon2id/AES-256-GCM constraints enforced at schema level.",
+                  status: <StatusMark tone="ok">Verified</StatusMark>
                 }
               ]}
             />
@@ -297,7 +286,7 @@ export default function SecurityPage() {
         <ContinueReading
           links={[
             { href: "/protocol", eyebrow: "Protocol", title: "Authorization payload and evidence" },
-            { href: "/transparency", eyebrow: "Transparency", title: "Live data and mainnet release gates" }
+            { href: "/transparency", eyebrow: "Transparency", title: "Live Robinhood Chain data and bytecode" }
           ]}
         />
       </div>

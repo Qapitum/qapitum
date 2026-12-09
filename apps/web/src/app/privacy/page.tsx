@@ -18,7 +18,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-fg">Public Blockchain Data:</strong> Transactions
-            broadcast to Robinhood Chain or Robinhood Chain Testnet (including wallet addresses,
+            broadcast to Robinhood Chain (including wallet addresses,{" "}
             <code className="qp-code">pkBlob</code> bytecode, and ML-DSA-44 signatures) are permanently public onchain.
           </li>
           <li>

@@ -1,234 +1,206 @@
-import type { Address } from "viem";
+import type { Address, Hex } from "viem";
 import {
-  evaluateReleaseGates,
-  localAnvilChain,
   ROBINHOOD_MAINNET_EXTERNAL,
-  robinhoodMainnetChain,
-  robinhoodTestnetChain,
-  type QapitumEnvironment,
-  type ReleaseGateStatus
+  evaluateReleaseGates,
+  type ReleaseGateStatus,
 } from "@qapitum/config";
 
+export type SupportedQapitumChainId = 4663 | 46630 | 31337;
+
 export interface ChainDeploymentConfig {
-  chainId: 31337 | 46630 | 4663;
-  chainName: string;
-  environment: QapitumEnvironment;
+  chainId: SupportedQapitumChainId;
+  chainLabel: string;
+  shortLabel: string;
+  environment: "mainnet" | "testnet" | "local";
   rpcUrl: string;
   explorerUrl: string | null;
   factoryAddress: Address | null;
-  verifierAddress: Address | null;
-  assetAddress: Address | null;
+  verifierAdapterAddress: Address | null;
+  morphoAdapterAddress: Address | null;
+  usdgAddress: Address | null;
   morphoVaultAddress: Address | null;
-  isTestnetFaucetToken: boolean;
   releaseGates: ReleaseGateStatus;
+  hasDeployedContracts: boolean;
 }
 
+const RUNTIME_OVERRIDE_STORAGE_KEY = "qapitum.runtimeDeploymentOverride.v2";
+
 export interface RuntimeDeploymentOverride {
-  chainId: 31337 | 46630;
   rpcUrl?: string;
   factoryAddress?: Address;
-  verifierAddress?: Address;
-  assetAddress?: Address;
+  usdgAddress?: Address;
   morphoVaultAddress?: Address;
 }
 
-const OVERRIDE_STORAGE_KEY = "qapitum.deployment_overrides.v1";
-
-function parseAddress(val?: string | null): Address | null {
-  if (!val) return null;
-  const trimmed = val.trim();
-  return /^0x[0-9a-fA-F]{40}$/.test(trimmed) ? (trimmed as Address) : null;
+function normalizeOptionalAddress(raw: string | undefined | null): Address | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^0x[0-9a-fA-F]{40}$/.test(trimmed)) {
+    return trimmed as Address;
+  }
+  return null;
 }
 
-export function readStoredDeploymentOverrides(): Partial<
-  Record<31337 | 46630, RuntimeDeploymentOverride>
+export function loadRuntimeDeploymentOverrides(): Partial<
+  Record<SupportedQapitumChainId, RuntimeDeploymentOverride>
 > {
   if (typeof window === "undefined") return {};
-  const result: Partial<Record<31337 | 46630, RuntimeDeploymentOverride>> = {};
-
   try {
-    const raw = window.localStorage.getItem(OVERRIDE_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Record<string, RuntimeDeploymentOverride>>;
-      if (parsed["31337"]) result[31337] = parsed["31337"];
-      if (parsed["46630"]) result[46630] = parsed["46630"];
-    }
+    const raw = window.localStorage.getItem(RUNTIME_OVERRIDE_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<Record<SupportedQapitumChainId, RuntimeDeploymentOverride>>;
   } catch {
-    // ignore malformed storage
+    return {};
   }
-
-  // Allow Playwright E2E or developer console injection via window.__QAPITUM_DEPLOYMENT_OVERRIDE__
-  const winOverride = (
-    window as unknown as { __QAPITUM_DEPLOYMENT_OVERRIDE__?: RuntimeDeploymentOverride }
-  ).__QAPITUM_DEPLOYMENT_OVERRIDE__;
-  if (winOverride && (winOverride.chainId === 31337 || winOverride.chainId === 46630)) {
-    result[winOverride.chainId] = {
-      ...(result[winOverride.chainId] ?? {}),
-      ...winOverride
-    };
-  }
-
-  // Allow URL query parameters (?chain=31337&factory=0x...&verifier=0x...&rpc=...)
-  try {
-    const sp = new URLSearchParams(window.location.search);
-    const qFactory = parseAddress(sp.get("factory"));
-    const qChain = Number(sp.get("chain") || "31337");
-    if (qFactory && (qChain === 31337 || qChain === 46630)) {
-      result[qChain] = {
-        ...(result[qChain] ?? {}),
-        chainId: qChain,
-        factoryAddress: qFactory,
-        verifierAddress: parseAddress(sp.get("verifier")) ?? result[qChain]?.verifierAddress,
-        assetAddress: parseAddress(sp.get("asset")) ?? result[qChain]?.assetAddress,
-        morphoVaultAddress:
-          parseAddress(sp.get("morphoVault")) ?? result[qChain]?.morphoVaultAddress,
-        rpcUrl: sp.get("rpc") ?? result[qChain]?.rpcUrl
-      };
-    }
-  } catch {
-    // ignore URL parse error
-  }
-
-  return result;
 }
 
-export function saveDeploymentOverride(override: RuntimeDeploymentOverride): void {
+export function saveRuntimeDeploymentOverride(
+  chainId: SupportedQapitumChainId,
+  override: RuntimeDeploymentOverride | null
+): void {
   if (typeof window === "undefined") return;
-  const current = readStoredDeploymentOverrides();
-  current[override.chainId] = override;
-  window.localStorage.setItem(OVERRIDE_STORAGE_KEY, JSON.stringify(current));
+  const current = loadRuntimeDeploymentOverrides();
+  if (!override) {
+    delete current[chainId];
+  } else {
+    current[chainId] = override;
+  }
+  window.localStorage.setItem(RUNTIME_OVERRIDE_STORAGE_KEY, JSON.stringify(current));
 }
 
-export function clearDeploymentOverride(chainId: 31337 | 46630): void {
-  if (typeof window === "undefined") return;
-  const current = readStoredDeploymentOverrides();
-  delete current[chainId];
-  window.localStorage.setItem(OVERRIDE_STORAGE_KEY, JSON.stringify(current));
-}
+export function getDeploymentConfig(chainId: SupportedQapitumChainId): ChainDeploymentConfig {
+  const overrides = loadRuntimeDeploymentOverrides();
 
-export function getChainDeploymentConfig(chainId: 31337 | 46630 | 4663): ChainDeploymentConfig {
-  const overrides = readStoredDeploymentOverrides();
-
-  if (chainId === 31337) {
-    const ov = overrides[31337];
+  if (chainId === 4663) {
+    const ov = overrides[4663];
     const factoryAddress =
-      ov?.factoryAddress ??
-      parseAddress(process.env.NEXT_PUBLIC_LOCAL_FACTORY_ADDRESS) ??
-      (process.env.NEXT_PUBLIC_QAPITUM_ENV === "local"
-        ? parseAddress(process.env.NEXT_PUBLIC_QAPITUM_FACTORY_ADDRESS)
-        : null);
-    const verifierAddress =
-      ov?.verifierAddress ??
-      parseAddress(process.env.NEXT_PUBLIC_LOCAL_VERIFIER_ADDRESS) ??
-      parseAddress(process.env.NEXT_PUBLIC_QAPITUM_MLDSA44_VERIFIER_ADDRESS) ??
-      factoryAddress;
-    const assetAddress =
-      ov?.assetAddress ?? parseAddress(process.env.NEXT_PUBLIC_LOCAL_ASSET_ADDRESS);
-    const morphoVaultAddress =
-      ov?.morphoVaultAddress ?? parseAddress(process.env.NEXT_PUBLIC_LOCAL_MORPHO_VAULT_ADDRESS);
+      normalizeOptionalAddress(ov?.factoryAddress) ??
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS);
+    const verifierAdapterAddress = normalizeOptionalAddress(
+      process.env.NEXT_PUBLIC_MAINNET_VERIFIER_ADAPTER_ADDRESS
+    );
+    const morphoAdapterAddress = normalizeOptionalAddress(
+      process.env.NEXT_PUBLIC_MAINNET_MORPHO_ADAPTER_ADDRESS
+    );
     const rpcUrl =
-      ov?.rpcUrl ??
-      process.env.NEXT_PUBLIC_LOCAL_RPC_URL ??
-      process.env.NEXT_PUBLIC_LOCAL_EVM_RPC_URL ??
-      localAnvilChain.rpcUrls.default.http[0]!;
+      ov?.rpcUrl?.trim() ||
+      process.env.NEXT_PUBLIC_MAINNET_RPC_URL?.trim() ||
+      "https://rpc.mainnet.chain.robinhood.com";
 
     return {
-      chainId: 31337,
-      chainName: localAnvilChain.name,
-      environment: "local",
+      chainId: 4663,
+      chainLabel: "Robinhood Chain",
+      shortLabel: "Robinhood Chain · 4663",
+      environment: "mainnet",
       rpcUrl,
-      explorerUrl: null,
+      explorerUrl: "https://robinhoodchain.blockscout.com",
       factoryAddress,
-      verifierAddress,
-      assetAddress,
-      morphoVaultAddress,
-      isTestnetFaucetToken: true,
+      verifierAdapterAddress,
+      morphoAdapterAddress,
+      usdgAddress: ROBINHOOD_MAINNET_EXTERNAL.usdg.address,
+      morphoVaultAddress: ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address,
       releaseGates: evaluateReleaseGates({
-        environment: "local",
+        environment: "mainnet",
         factoryAddress,
-        verifierAddress
-      })
+        verifierAddress: verifierAdapterAddress,
+      }),
+      hasDeployedContracts: Boolean(factoryAddress),
     };
   }
 
   if (chainId === 46630) {
     const ov = overrides[46630];
     const factoryAddress =
-      ov?.factoryAddress ??
-      parseAddress(process.env.NEXT_PUBLIC_TESTNET_FACTORY_ADDRESS) ??
-      (process.env.NEXT_PUBLIC_QAPITUM_ENV === "testnet"
-        ? parseAddress(process.env.NEXT_PUBLIC_QAPITUM_FACTORY_ADDRESS)
-        : null);
-    const verifierAddress =
-      ov?.verifierAddress ??
-      parseAddress(process.env.NEXT_PUBLIC_TESTNET_VERIFIER_ADDRESS) ??
-      parseAddress(process.env.NEXT_PUBLIC_QAPITUM_MLDSA44_VERIFIER_ADDRESS) ??
-      factoryAddress;
-    const assetAddress =
-      ov?.assetAddress ?? parseAddress(process.env.NEXT_PUBLIC_TESTNET_ASSET_ADDRESS);
+      normalizeOptionalAddress(ov?.factoryAddress) ??
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_TESTNET_FACTORY_ADDRESS);
+    const verifierAdapterAddress = normalizeOptionalAddress(
+      process.env.NEXT_PUBLIC_TESTNET_VERIFIER_ADAPTER_ADDRESS
+    );
+    const usdgAddress =
+      normalizeOptionalAddress(ov?.usdgAddress) ??
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_TESTNET_USDG_ADDRESS);
     const morphoVaultAddress =
-      ov?.morphoVaultAddress ?? parseAddress(process.env.NEXT_PUBLIC_TESTNET_MORPHO_VAULT_ADDRESS);
+      normalizeOptionalAddress(ov?.morphoVaultAddress) ??
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_TESTNET_MORPHO_VAULT_ADDRESS);
     const rpcUrl =
-      ov?.rpcUrl ??
-      process.env.NEXT_PUBLIC_TESTNET_RPC_URL ??
-      process.env.NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL ??
-      robinhoodTestnetChain.rpcUrls.default.http[0]!;
+      ov?.rpcUrl?.trim() ||
+      process.env.NEXT_PUBLIC_TESTNET_RPC_URL?.trim() ||
+      "https://rpc.testnet.chain.robinhood.com";
 
     return {
       chainId: 46630,
-      chainName: robinhoodTestnetChain.name,
+      chainLabel: "Robinhood Chain (46630)",
+      shortLabel: "Chain 46630",
       environment: "testnet",
       rpcUrl,
-      explorerUrl: robinhoodTestnetChain.blockExplorers.default.url,
+      explorerUrl: "https://explorer.testnet.chain.robinhood.com",
       factoryAddress,
-      verifierAddress,
-      assetAddress,
+      verifierAdapterAddress,
+      morphoAdapterAddress: normalizeOptionalAddress(
+        process.env.NEXT_PUBLIC_TESTNET_MORPHO_ADAPTER_ADDRESS
+      ),
+      usdgAddress,
       morphoVaultAddress,
-      isTestnetFaucetToken: true,
       releaseGates: evaluateReleaseGates({
         environment: "testnet",
         factoryAddress,
-        verifierAddress
-      })
+        verifierAddress: verifierAdapterAddress,
+      }),
+      hasDeployedContracts: Boolean(factoryAddress && usdgAddress && morphoVaultAddress),
     };
   }
 
+  const ov = overrides[31337];
+  const factoryAddress =
+    normalizeOptionalAddress(ov?.factoryAddress) ??
+    normalizeOptionalAddress(process.env.NEXT_PUBLIC_LOCAL_FACTORY_ADDRESS);
+  const verifierAdapterAddress = normalizeOptionalAddress(
+    process.env.NEXT_PUBLIC_LOCAL_VERIFIER_ADAPTER_ADDRESS
+  );
+  const usdgAddress =
+    normalizeOptionalAddress(ov?.usdgAddress) ??
+    normalizeOptionalAddress(process.env.NEXT_PUBLIC_LOCAL_USDG_ADDRESS);
+  const morphoVaultAddress =
+    normalizeOptionalAddress(ov?.morphoVaultAddress) ??
+    normalizeOptionalAddress(process.env.NEXT_PUBLIC_LOCAL_MORPHO_VAULT_ADDRESS);
+  const rpcUrl =
+    ov?.rpcUrl?.trim() ||
+    process.env.NEXT_PUBLIC_LOCAL_RPC_URL?.trim() ||
+    "http://127.0.0.1:8545";
+
   return {
-    chainId: 4663,
-    chainName: robinhoodMainnetChain.name,
-    environment: "mainnet",
-    rpcUrl:
-      process.env.NEXT_PUBLIC_MAINNET_RPC_URL ?? robinhoodMainnetChain.rpcUrls.default.http[0]!,
-    explorerUrl: robinhoodMainnetChain.blockExplorers.default.url,
-    factoryAddress: parseAddress(process.env.NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS),
-    verifierAddress: parseAddress(process.env.NEXT_PUBLIC_MAINNET_VERIFIER_ADDRESS),
-    assetAddress: ROBINHOOD_MAINNET_EXTERNAL.usdg.address,
-    morphoVaultAddress: ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address,
-    isTestnetFaucetToken: false,
+    chainId: 31337,
+    chainLabel: "Custom EVM RPC (31337)",
+    shortLabel: "Chain 31337",
+    environment: "local",
+    rpcUrl,
+    explorerUrl: null,
+    factoryAddress,
+    verifierAdapterAddress,
+    morphoAdapterAddress: normalizeOptionalAddress(
+      process.env.NEXT_PUBLIC_LOCAL_MORPHO_ADAPTER_ADDRESS
+    ),
+    usdgAddress,
+    morphoVaultAddress,
     releaseGates: evaluateReleaseGates({
-      environment: "mainnet",
-      factoryAddress: process.env.NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS,
-      verifierAddress: process.env.NEXT_PUBLIC_MAINNET_VERIFIER_ADDRESS
-    })
+      environment: "local",
+      factoryAddress,
+      verifierAddress: verifierAdapterAddress,
+    }),
+    hasDeployedContracts: Boolean(factoryAddress && usdgAddress && morphoVaultAddress),
   };
 }
 
-export function buildExplorerTxUrl(chainId: number | null, txHash: string): string | null {
-  if (chainId === 46630) {
-    return `${robinhoodTestnetChain.blockExplorers.default.url}/tx/${txHash}`;
-  }
-  if (chainId === 4663) {
-    return `${robinhoodMainnetChain.blockExplorers.default.url}/tx/${txHash}`;
-  }
-  return null;
+export function buildExplorerTxUrl(chainId: SupportedQapitumChainId, txHash: Hex | string): string | null {
+  const cfg = getDeploymentConfig(chainId);
+  if (!cfg.explorerUrl) return null;
+  return `${cfg.explorerUrl}/tx/${txHash}`;
 }
 
-export function buildExplorerAddressUrl(chainId: number | null, address: string): string | null {
-  if (chainId === 46630) {
-    return `${robinhoodTestnetChain.blockExplorers.default.url}/address/${address}`;
+export function getDefaultPreferredChainId(): SupportedQapitumChainId {
+  const explicit = Number(process.env.NEXT_PUBLIC_DEFAULT_CHAIN_ID ?? "");
+  if (explicit === 4663 || explicit === 31337 || explicit === 46630) {
+    return explicit;
   }
-  if (chainId === 4663) {
-    return `${robinhoodMainnetChain.blockExplorers.default.url}/address/${address}`;
-  }
-  return null;
+  return 4663;
 }

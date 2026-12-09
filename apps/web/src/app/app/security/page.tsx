@@ -6,17 +6,16 @@ import {
   Download,
   KeyRound,
   Lock,
-  RefreshCw,
   ShieldCheck,
   Smartphone,
   Unlock,
-  Upload
+  Upload,
 } from "lucide-react";
 import {
   createDeviceTransferEnvelope,
   generateDeviceTransferKemKeyPair,
   openDeviceTransferEnvelope,
-  type EncryptedRecoveryBackupV1
+  type EncryptedRecoveryBackupV1,
 } from "@qapitum/crypto";
 import { GlassBadge, GlassButton, GlassCard, HexDataPill } from "@qapitum/ui";
 import { AppSubNav } from "@/components/layout/AppSubNav";
@@ -24,21 +23,17 @@ import { useQapitumApp } from "@/context/QapitumAppContext";
 
 export default function AppSecurityPage() {
   const {
-    mode,
     pqKeyPair,
     activeKeyCodehash,
     backupEnvelope,
-    storedBackups,
-    statuses,
-    demoVault,
+    backupConfirmed,
     onchainVault,
     lockActivePqKey,
     exportEncryptedKeyBackup,
     verifyBackupRestoreCheck,
     unlockStoredBackup,
     importEncryptedKeyBackup,
-    rotateDemoPqKey,
-    generateFreshVaultIdentity
+    generateFreshVaultIdentity,
   } = useQapitumApp();
 
   const [passphrase, setPassphrase] = useState<string>("");
@@ -47,7 +42,7 @@ export default function AppSecurityPage() {
   const [restoreJson, setRestoreJson] = useState<string>("");
   const [restorePassphrase, setRestorePassphrase] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
-  const [transferDemoResult, setTransferDemoResult] = useState<string | null>(null);
+  const [transferResult, setTransferResult] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -67,7 +62,7 @@ export default function AppSecurityPage() {
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(
-        "Encrypted backup sealed with Argon2id + AES-256-GCM and downloaded locally. Run the passphrase verification check below before funding your vault."
+        "Encrypted backup sealed with Argon2id + AES-256-GCM and downloaded locally. Run the passphrase verification check below before binding an onchain vault."
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to encrypt backup");
@@ -85,7 +80,7 @@ export default function AppSecurityPage() {
       await verifyBackupRestoreCheck(verifyPassphrase);
       setVerifyPassphrase("");
       setStatusMsg(
-        "Local passphrase restore check passed. Recovery backup is verified for vault funding."
+        "Local passphrase restore check passed. Recovery backup is verified for personal vault deployment."
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Restore check failed: check passphrase");
@@ -118,34 +113,18 @@ export default function AppSecurityPage() {
     setRestoreJson(text);
   };
 
-  const handleRotateKey = () => {
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const rotated = rotateDemoPqKey();
-      setStatusMsg(
-        `Signed ROTATE_PQ_KEY with active ML-DSA-44 key and bound new key fingerprint ${rotated.newFingerprint.slice(0, 14)}...`
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Key rotation failed");
-    }
-  };
-
-  const handleTestMlKemTransfer = () => {
+  const handleVerifyMlKemTransfer = () => {
     if (!pqKeyPair) return;
     setErrorMsg(null);
     const targetDeviceKem = generateDeviceTransferKemKeyPair();
     const pkg = createDeviceTransferEnvelope(pqKeyPair, targetDeviceKem.publicKey);
     const recovered = openDeviceTransferEnvelope(pkg, targetDeviceKem, pqKeyPair.fingerprint);
-    setTransferDemoResult(
-      `ML-KEM-768 encapsulation (${(pkg.kemCipherTextHex.length - 2) / 2} B ciphertext) + ML-DSA-44 sender auth verified. Recovered identical fingerprint ${recovered.fingerprint.slice(0, 18)}...`
+    setTransferResult(
+      `ML-KEM-768 encapsulation (${(pkg.kemCipherTextHex.length - 2) / 2} B ciphertext) + ML-DSA-44 sender signature verified. Recovered identical fingerprint ${recovered.fingerprint.slice(0, 18)}...`
     );
   };
 
-  const displayedCodehash =
-    mode === "demo"
-      ? (demoVault?.pkBlobCodehash ?? activeKeyCodehash ?? "0x")
-      : (onchainVault?.pkBlobCodehash ?? activeKeyCodehash ?? "0x");
+  const displayedCodehash = onchainVault?.pkBlobCodehash ?? activeKeyCodehash ?? "0x";
 
   return (
     <div className="qp-container pt-8 pb-16">
@@ -157,9 +136,7 @@ export default function AppSecurityPage() {
             Post-Quantum Key Custody & Recovery Center
           </h1>
           <p className="text-sm text-fg-2 mt-1">
-            Plaintext ML-DSA-44 secret keys exist strictly in volatile memory while unlocked and are
-            never written to browser disk. Only Argon2id + AES-256-GCM encrypted envelopes are
-            retained locally.
+            Plaintext ML-DSA-44 secret keys exist strictly in volatile memory while unlocked and are never written to disk. Only Argon2id + AES-256-GCM encrypted envelopes are stored locally.
           </p>
         </div>
 
@@ -179,18 +156,16 @@ export default function AppSecurityPage() {
         {!pqKeyPair ? (
           <GlassCard tone="elevated" padding="lg" className="space-y-4">
             <p className="text-sm text-fg-2">
-              No unlocked ML-DSA-44 keypair is currently loaded in session memory. Unlock a stored
-              encrypted backup below, restore from JSON, or generate a new keypair for a new vault.
+              No unlocked ML-DSA-44 keypair is currently loaded in session memory. Unlock a stored encrypted backup below, restore from JSON, or generate a fresh keypair for a personal vault.
             </p>
-            {!(mode !== "demo" && onchainVault) ? (
+            {!onchainVault ? (
               <GlassButton variant="primary" onClick={generateFreshVaultIdentity}>
                 <KeyRound className="w-4 h-4" />
-                Generate Fresh Local ML-DSA-44 Keypair
+                Generate Local ML-DSA-44 Keypair
               </GlassButton>
             ) : (
               <p className="text-xs text-gold">
-                An existing onchain vault is selected ({onchainVault.vaultAddress}). Unlock or
-                import its original encrypted backup below rather than generating an unrelated key.
+                An existing onchain vault is selected ({onchainVault.vaultAddress}). Unlock or import its original encrypted backup below rather than generating a different key.
               </p>
             )}
           </GlassCard>
@@ -201,15 +176,15 @@ export default function AppSecurityPage() {
                 <ShieldCheck className="w-5 h-5 text-accent" />
                 <h2 className="text-lg font-medium text-fg">Unlocked ML-DSA-44 Key (In-Memory)</h2>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <GlassBadge tone={statuses.recoveryVerified ? "mainnet" : backupEnvelope ? "amber" : "neutral"}>
-                  {statuses.recoveryVerified
-                    ? "Backup Restore Verified"
-                    : backupEnvelope
-                      ? "Encrypted Backup Sealed (Verify Pending)"
-                      : "Unbacked In-Memory Key"}
-                </GlassBadge>
-              </div>
+              <GlassBadge
+                tone={backupConfirmed ? "mainnet" : backupEnvelope ? "amber" : "neutral"}
+              >
+                {backupConfirmed
+                  ? "Backup Restore Verified"
+                  : backupEnvelope
+                    ? "Encrypted Backup Sealed (Verify Passphrase)"
+                    : "Unbacked In-Memory Key"}
+              </GlassBadge>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -228,97 +203,66 @@ export default function AppSecurityPage() {
                 <Lock className="w-3.5 h-3.5" />
                 Zeroize & Lock Key in Memory
               </GlassButton>
-              {mode === "demo" ? (
-                <GlassButton variant="secondary" size="sm" onClick={handleRotateKey}>
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Rotate Demo Vault PQ Key (<code className="qp-code">ROTATE_PQ_KEY</code>)
-                </GlassButton>
-              ) : null}
-              <GlassButton variant="secondary" size="sm" onClick={handleTestMlKemTransfer}>
+              <GlassButton variant="secondary" size="sm" onClick={handleVerifyMlKemTransfer}>
                 <Smartphone className="w-3.5 h-3.5" />
                 Verify ML-KEM-768 Device Transfer Envelope
               </GlassButton>
             </div>
 
-            {transferDemoResult ? (
+            {transferResult ? (
               <div className="rounded-[10px] bg-sunken border border-line p-3 text-xs font-mono text-accent">
-                {transferDemoResult}
+                {transferResult}
               </div>
             ) : null}
           </GlassCard>
         )}
 
-        {/* Stored Encrypted Backups in Browser Storage */}
-        {storedBackups.length > 0 ? (
+        {backupEnvelope && !pqKeyPair ? (
           <GlassCard padding="lg" className="space-y-4">
             <h3 className="text-base font-medium text-fg">
-              Encrypted Key Envelopes in Browser Storage ({storedBackups.length})
+              Unlock Stored Encrypted Key Envelope
             </h3>
-            <div className="space-y-3">
-              {storedBackups.map((rec) => (
-                <div
-                  key={rec.pkBlobCodehash}
-                  className="rounded-[10px] border border-line bg-sunken p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+            <div className="rounded-[10px] border border-line bg-sunken p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+              <HexDataPill
+                label="Fingerprint"
+                value={backupEnvelope.fingerprint}
+                headChars={12}
+                tailChars={8}
+              />
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setErrorMsg(null);
+                  void unlockStoredBackup(unlockPassphrase)
+                    .then(() => {
+                      setUnlockPassphrase("");
+                      setStatusMsg("Unlocked stored ML-DSA-44 backup into memory.");
+                    })
+                    .catch((err) =>
+                      setErrorMsg(err instanceof Error ? err.message : "Unlock failed")
+                    )
+                    .finally(() => setBusy(false));
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="password"
+                  placeholder="Backup passphrase"
+                  value={unlockPassphrase}
+                  onChange={(e) => setUnlockPassphrase(e.target.value)}
+                  className="qp-input text-xs !py-1.5 !w-48"
+                />
+                <GlassButton
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  disabled={unlockPassphrase.length < 12 || busy}
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <HexDataPill
-                        label="Codehash"
-                        value={rec.pkBlobCodehash}
-                        headChars={10}
-                        tailChars={6}
-                      />
-                      <GlassBadge tone={rec.restoreVerifiedAt ? "mainnet" : "amber"}>
-                        {rec.restoreVerifiedAt ? "Restore Verified" : "Restore Unverified"}
-                      </GlassBadge>
-                    </div>
-                    {rec.associatedVaults.length > 0 ? (
-                      <div className="text-fg-3 font-mono">
-                        Vaults: {rec.associatedVaults.join(", ")}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {activeKeyCodehash !== rec.pkBlobCodehash ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setBusy(true);
-                        setErrorMsg(null);
-                        void unlockStoredBackup(rec.pkBlobCodehash, unlockPassphrase)
-                          .then(() => {
-                            setUnlockPassphrase("");
-                            setStatusMsg("Unlocked stored ML-DSA-44 backup into memory.");
-                          })
-                          .catch((err) =>
-                            setErrorMsg(err instanceof Error ? err.message : "Unlock failed")
-                          )
-                          .finally(() => setBusy(false));
-                      }}
-                      className="flex items-center gap-2"
-                    >
-                      <input
-                        type="password"
-                        placeholder="Passphrase"
-                        value={unlockPassphrase}
-                        onChange={(e) => setUnlockPassphrase(e.target.value)}
-                        className="qp-input text-xs !py-1.5 !w-44"
-                      />
-                      <GlassButton
-                        type="submit"
-                        variant="secondary"
-                        size="sm"
-                        disabled={unlockPassphrase.length < 8 || busy}
-                      >
-                        <Unlock className="w-3.5 h-3.5" />
-                        Unlock
-                      </GlassButton>
-                    </form>
-                  ) : (
-                    <GlassBadge tone="verified">Active in Memory</GlassBadge>
-                  )}
-                </div>
-              ))}
+                  <Unlock className="w-3.5 h-3.5" />
+                  Unlock
+                </GlassButton>
+              </form>
             </div>
           </GlassCard>
         ) : null}
@@ -329,8 +273,7 @@ export default function AppSecurityPage() {
               1. Seal & Download Argon2id + AES-256-GCM Backup
             </h3>
             <p className="text-xs text-fg-2">
-              Encrypts your 2,560-byte ML-DSA-44 secret key locally with Argon2id key stretching
-              and authenticated AES-256-GCM. Plaintext keys never leave your browser.
+              Encrypts your 2,560-byte ML-DSA-44 secret key locally with Argon2id key stretching and authenticated AES-256-GCM. Plaintext keys never leave your browser.
             </p>
             <form onSubmit={(e) => void handleExportBackup(e)} className="space-y-3">
               <input
@@ -352,13 +295,13 @@ export default function AppSecurityPage() {
               </GlassButton>
             </form>
 
-            {backupEnvelope && !statuses.recoveryVerified ? (
+            {backupEnvelope && !backupConfirmed ? (
               <form
                 onSubmit={(e) => void handleVerifyBackupCheck(e)}
                 className="pt-4 border-t border-line space-y-2.5"
               >
                 <div className="text-xs font-medium text-fg">
-                  2. Verify Local Restore Before First Deposit
+                  2. Verify Local Restore Before Vault Binding
                 </div>
                 <input
                   type="password"

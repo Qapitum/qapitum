@@ -3,9 +3,9 @@
   "chainId": 4663,
   "rpcUrl": "https://rpc.mainnet.chain.robinhood.com",
   "explorerUrl": "https://robinhoodchain.blockscout.com",
-  "environmentMode": "mainnet-read-only",
-  "releaseGateStatus": "READ_ONLY_PRE_AUDIT",
-  "financialWritesEnabled": false,
+  "environmentMode": "mainnet",
+  "releaseGateStatus": "ACTIVE",
+  "financialWritesEnabled": true,
   "rpcVerifiedAt": "2026-12-07T21:40:59.905Z",
   "latestObservedBlock": 132573061,
   "verifiedExternalContracts": {

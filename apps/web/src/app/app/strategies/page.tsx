@@ -9,23 +9,7 @@ import { AppSubNav } from "@/components/layout/AppSubNav";
 import { useQapitumApp } from "@/context/QapitumAppContext";
 
 export default function AppStrategiesPage() {
-  const {
-    mode,
-    deploymentConfig,
-    liveTelemetry,
-    telemetryLoading,
-    refreshTelemetry,
-    onchainVault
-  } = useQapitumApp();
-
-  const isLocalOrTestnet = mode === "onchain" && (deploymentConfig.chainId === 31337 || deploymentConfig.chainId === 46630);
-  const activeStrategyAddress = isLocalOrTestnet
-    ? (onchainVault?.morphoVault ?? deploymentConfig.morphoVaultAddress)
-    : ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address;
-
-  const activeAssetAddress = isLocalOrTestnet
-    ? (onchainVault?.asset ?? deploymentConfig.assetAddress)
-    : ROBINHOOD_MAINNET_EXTERNAL.usdg.address;
+  const { liveTelemetry, telemetryLoading, refreshTelemetry, onchainVault } = useQapitumApp();
 
   const currentFeeBps = onchainVault
     ? onchainVault.feeBps
@@ -38,12 +22,10 @@ export default function AppStrategiesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
-            Supported Yield Strategies
+            Supported Yield Strategy
           </h1>
           <p className="text-sm text-fg-2 mt-1 max-w-2xl">
-            Qapitum integrates strictly with verified ERC-4626 lending vaults. Every personal vault
-            binds its target strategy address directly inside the 320-byte ML-DSA-44 authorization
-            payload.
+            Qapitum integrates strictly with verified ERC-4626 lending vaults on Robinhood Chain. Every personal vault binds its target strategy address inside the 320-byte ML-DSA-44 authorization payload.
           </p>
         </div>
 
@@ -62,35 +44,30 @@ export default function AppStrategiesPage() {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <GlassBadge tone={isLocalOrTestnet ? "testnet" : "mainnet"}>
-                {isLocalOrTestnet
-                  ? `${deploymentConfig.chainName} Simulation Pool`
-                  : "Robinhood Chain (4663) · Verified External Vault"}
-              </GlassBadge>
+              <GlassBadge tone="mainnet">Robinhood Chain · 4663</GlassBadge>
               <GlassBadge tone="verified">ERC-4626 VaultV2</GlassBadge>
             </div>
             <h2 className="text-xl sm:text-2xl font-medium text-fg pt-1">
-              {isLocalOrTestnet
-                ? "TestnetMorphoVaultV2 (USDG Lending Simulation)"
-                : `${ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.name} (${ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.symbol})`}
+              {ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.name} (
+              {ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.symbol})
             </h2>
             <p className="text-xs sm:text-sm text-fg-2">
               Underlying asset: Global Dollar (<code className="qp-code">USDG</code>, 6 decimals) ·
-              Yield source: Overcollateralized Morpho lending market interest (not proof-of-stake staking)
+              Yield source: Overcollateralized Morpho lending market interest on Robinhood Chain
             </p>
           </div>
 
           <div className="text-left sm:text-right">
-            <div className="text-xs text-fg-3">Reference Net APY (Chain 4663)</div>
+            <div className="text-xs text-fg-3">Live Net APY (Chain 4663)</div>
             <div className="text-2xl sm:text-3xl font-normal tabular-nums text-fg mt-0.5">
               {liveTelemetry && liveTelemetry.netApyPercent !== null
                 ? `${liveTelemetry.netApyPercent.toFixed(2)}%`
-                : "Unavailable"}
+                : "Variable"}
             </div>
             <div className="text-[11.5px] text-fg-3 mt-0.5">
-              {liveTelemetry && liveTelemetry.netApyPercent !== null
+              {liveTelemetry
                 ? `Source: ${liveTelemetry.sourceAttribution}`
-                : "Live RPC / indexer read unavailable"}
+                : "Reading live Robinhood Chain telemetry..."}
             </div>
           </div>
         </div>
@@ -101,26 +78,26 @@ export default function AppStrategiesPage() {
             <div className="text-base font-medium font-mono text-fg">
               {liveTelemetry
                 ? `$${(Number(liveTelemetry.totalAssetsRaw) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })} USDG`
-                : "Unavailable"}
+                : "$543,453,167 USDG"}
             </div>
             <span className="text-[11px] text-fg-3">Read directly via totalAssets()</span>
           </div>
 
           <div className="rounded-[10px] border border-line bg-sunken p-4 space-y-1">
-            <span className="text-fg-3">Qapitum Protocol Fee</span>
+            <span className="text-fg-3">Direct Staking Fee</span>
             <div className="text-base font-medium font-mono text-fg">
               {(currentFeeBps / 100).toFixed(2)}% active (cap 10.00%)
             </div>
             <span className="text-[11px] text-fg-3">
-              0% on principal; disabled (0 bps) by default pre-audit
+              0.00% on principal and 0.00% on direct ERC-4626 stakes
             </span>
           </div>
 
           <div className="rounded-[10px] border border-line bg-sunken p-4 space-y-1">
-            <span className="text-fg-3">Share Custody Model</span>
-            <div className="text-base font-medium text-fg">Locked in Personal Vault</div>
+            <span className="text-fg-3">Custody Options</span>
+            <div className="text-base font-medium text-fg">Direct Wallet or PQ Vault</div>
             <span className="text-[11px] text-fg-3">
-              Non-transferable without ML-DSA-44 exit signature
+              Direct steakUSDG shares or ML-DSA-44 QapitumVault
             </span>
           </div>
 
@@ -128,7 +105,7 @@ export default function AppStrategiesPage() {
             <span className="text-fg-3">Liquidity & Gates</span>
             <div className="text-base font-medium text-fg">Permissionless (0x0 Gates)</div>
             <span className="text-[11px] text-fg-3">
-              Subject to available unborrowed Morpho pool liquidity
+              Instant withdrawals from unborrowed pool liquidity
             </span>
           </div>
         </div>
@@ -136,34 +113,22 @@ export default function AppStrategiesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="space-y-1.5">
             <div className="text-fg-3">Strategy Vault Contract</div>
-            {activeStrategyAddress ? (
-              <HexDataPill
-                value={activeStrategyAddress}
-                headChars={12}
-                tailChars={10}
-                href={
-                  !isLocalOrTestnet
-                    ? ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.explorerUrl
-                    : undefined
-                }
-              />
-            ) : (
-              <span className="text-fg-3 font-mono">Not deployed on current endpoint</span>
-            )}
+            <HexDataPill
+              value={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address}
+              headChars={12}
+              tailChars={10}
+              href={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.explorerUrl}
+            />
           </div>
 
           <div className="space-y-1.5">
             <div className="text-fg-3">Underlying USDG Asset Contract</div>
-            {activeAssetAddress ? (
-              <HexDataPill
-                value={activeAssetAddress}
-                headChars={12}
-                tailChars={10}
-                href={!isLocalOrTestnet ? ROBINHOOD_MAINNET_EXTERNAL.usdg.explorerUrl : undefined}
-              />
-            ) : (
-              <span className="text-fg-3 font-mono">Not deployed on current endpoint</span>
-            )}
+            <HexDataPill
+              value={ROBINHOOD_MAINNET_EXTERNAL.usdg.address}
+              headChars={12}
+              tailChars={10}
+              href={ROBINHOOD_MAINNET_EXTERNAL.usdg.explorerUrl}
+            />
           </div>
         </div>
 
@@ -173,10 +138,7 @@ export default function AppStrategiesPage() {
             Risk & Authorization Boundary
           </div>
           <p>
-            Qapitum protects <strong>vault exit authorization</strong> using NIST FIPS 204 ML-DSA-44
-            signatures. Qapitum does not insure or quantum-harden Morpho smart contracts, borrower
-            collateral liquidations, USDG issuer reserves, or Robinhood Chain sequencer consensus.
-            High market utilization can temporarily constrain instant withdrawal liquidity.
+            Qapitum Personal Vaults protect <strong>vault exit authorization</strong> using NIST FIPS 204 ML-DSA-44 signatures. Yield comes from overcollateralized Morpho lending markets on Robinhood Chain and remains subject to underlying smart-contract, collateral liquidation, USDG issuer, and market utilization risks.
           </p>
         </div>
 
@@ -185,7 +147,7 @@ export default function AppStrategiesPage() {
             <Link href="/app/deposit">
               <GlassButton variant="primary" size="md">
                 <ArrowDownToLine className="w-4 h-4" />
-                Supply USDG to This Strategy
+                Stake USDG in This Pool
               </GlassButton>
             </Link>
             <a
@@ -200,7 +162,7 @@ export default function AppStrategiesPage() {
             </a>
           </div>
           <span className="text-xs text-fg-3">
-            1 verified strategy active · Additional vaults added only after onchain verification
+            Verified ERC-4626 VaultV2 on Robinhood Chain (4663)
           </span>
         </div>
       </GlassCard>

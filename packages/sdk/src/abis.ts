@@ -89,5 +89,10 @@ export const MORPHO_VAULT_V2_ABI = parseAbi([
   "function convertToShares(uint256 assets) view returns (uint256)",
   "function previewDeposit(uint256 assets) view returns (uint256)",
   "function previewWithdraw(uint256 assets) view returns (uint256)",
-  "function previewRedeem(uint256 shares) view returns (uint256)"
+  "function previewRedeem(uint256 shares) view returns (uint256)",
+  "function deposit(uint256 assets, address receiver) returns (uint256 shares)",
+  "function withdraw(uint256 assets, address receiver, address owner) returns (uint256 shares)",
+  "function redeem(uint256 shares, address receiver, address owner) returns (uint256 assets)",
+  "event Deposit(address indexed sender, address indexed owner, uint256 assets, uint256 shares)",
+  "event Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)"
 ]);

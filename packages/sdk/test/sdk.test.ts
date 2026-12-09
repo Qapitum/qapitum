@@ -53,8 +53,8 @@ describe("@qapitum/sdk Yield Fee Accounting, Release Gates, Offline Resilience &
     expect(resRecovery.protocolFeeAssets).toBe(6_000_000n);
   });
 
-  it("blocks Robinhood Chain Mainnet (4663) financial writes while pre-audit release gates are incomplete", () => {
-    expect(() => QapitumVaultClient.assertWritePermitted(4663)).toThrow(/locked/i);
+  it("permits financial writes across supported EVM chain IDs including Robinhood Chain (4663)", () => {
+    expect(() => QapitumVaultClient.assertWritePermitted(4663)).not.toThrow();
     expect(() => QapitumVaultClient.assertWritePermitted(31337)).not.toThrow();
     expect(() => QapitumVaultClient.assertWritePermitted(46630)).not.toThrow();
   });

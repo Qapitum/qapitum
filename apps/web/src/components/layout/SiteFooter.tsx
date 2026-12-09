@@ -34,7 +34,7 @@ const COLUMNS: Array<{ title: string; links: FooterLink[] }> = [
     title: "Product",
     links: [
       { href: "/app", label: "Earn app" },
-      { href: "/app/deposit", label: "Deposit" },
+      { href: "/app/deposit", label: "Stake USDG" },
       { href: "/app/withdraw", label: "Withdraw" },
       { href: "/app/security", label: "Keys and backup" }
     ]
@@ -133,10 +133,11 @@ export function SiteFooter() {
 
         <div className="mt-16 pt-6 border-t border-line space-y-4 text-[12.5px] leading-relaxed text-fg-3">
           <p className="max-w-3xl">
-            Qapitum is pre-audit, open-source software, not a bank, and does not take custody of
-            funds. Yield is variable and not guaranteed; you can lose money. Post-quantum
-            authorization does not remove stablecoin, lending, liquidity, contract, device or network
-            risk. Not affiliated with Robinhood, Morpho, Global Dollar Network or Fireblocks Labs.
+            Qapitum is non-custodial open-source software, not a bank, and does not take custody of
+            funds. Yield is variable lending interest and not guaranteed; you can lose money.
+            Post-quantum authorization does not remove stablecoin, lending, liquidity, contract,
+            device or network risk. Not affiliated with Robinhood, Morpho, Global Dollar Network or
+            Fireblocks Labs.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p>MIT licensed · Robinhood Chain 4663 · qapitum.tech</p>

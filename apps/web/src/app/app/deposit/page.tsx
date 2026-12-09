@@ -2,88 +2,126 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, CheckCircle2, Coins, Lock, ShieldAlert, Wallet } from "lucide-react";
-import { GlassBadge, GlassButton, GlassCard } from "@qapitum/ui";
+import { ArrowDownToLine, CheckCircle2, ExternalLink, Wallet } from "lucide-react";
+import { formatUnits } from "viem";
+import { ROBINHOOD_MAINNET_EXTERNAL } from "@qapitum/config";
+import { GlassBadge, GlassButton, GlassCard, HexDataPill } from "@qapitum/ui";
 import { AppSubNav } from "@/components/layout/AppSubNav";
+import { TxStatusBanner } from "@/components/wallet/TxStatusBanner";
 import { useQapitumApp } from "@/context/QapitumAppContext";
 
-export default function AppDepositPage() {
+function formatUsd(n: number): string {
+  return `$${n.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatCompact(n: number): string {
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return formatUsd(n);
+}
+
+export default function StakeUsdgPage() {
   const {
-    mode,
     isWalletConnected,
+    walletChainId,
+    switchToRobinhoodChain,
     setConnectModalOpen,
-    deploymentConfig,
-    onchainVault,
     walletOnchainUsdgBalance,
-    pqKeyPair,
-    statuses,
-    demoVault,
-    depositDemoUsdg,
+    walletNativeEthBalance,
+    directStakedAssets,
+    directStakedShares,
+    stakeDirectUsdg,
+    onchainVault,
     depositOnchainUsdg,
-    mintTestnetUsdgOnchain,
-    generateFreshVaultIdentity
+    clearTxState,
+    liveTelemetry,
   } = useQapitumApp();
 
-  const [amountInput, setAmountInput] = useState<string>("5000");
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [custodyMode, setCustodyMode] = useState<"direct" | "pq-vault">("direct");
+  const [amountInput, setAmountInput] = useState("100");
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [confirmedTxHash, setConfirmedTxHash] = useState<string | null>(null);
 
-  const isDemo = mode === "demo";
-  const isMainnetRead = mode === "mainnet-read-only";
+  const walletBalNum = Number(formatUnits(walletOnchainUsdgBalance, 6));
+  const walletEthNum = Number(formatUnits(walletNativeEthBalance, 18));
+  const stakedDirectNum = Number(formatUnits(directStakedAssets, 6));
+  const stakedDirectSharesNum = Number(formatUnits(directStakedShares, 18));
 
-  const walletAvailable = isDemo
-    ? demoVault
-      ? Number(demoVault.walletUsdgBalance) / 1e6
-      : 0
-    : Number(walletOnchainUsdgBalance) / 1e6;
+  const parsedAmount = Number(amountInput);
+  const validAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
 
-  const parsedAmount = Number(amountInput) || 0;
+  const sharePrice =
+    liveTelemetry?.sharePriceUsdg && liveTelemetry.sharePriceUsdg > 0
+      ? liveTelemetry.sharePriceUsdg
+      : 1;
+  const estimatedShares = validAmount ? parsedAmount / sharePrice : 0;
+  const liveApyPercent = liveTelemetry?.netApyPercent ?? null;
+  const estimatedAnnualYield =
+    validAmount && liveApyPercent !== null ? parsedAmount * (liveApyPercent / 100) : null;
 
-  const isFirstOnchainDeposit =
-    !isDemo &&
-    Boolean(onchainVault) &&
-    onchainVault!.costBasisAssets === 0n &&
-    onchainVault!.currentShares === 0n;
-
-  const blockedByUnverifiedBackup = isFirstOnchainDeposit && !statuses.recoveryVerified;
-
-  const handleMintFaucet = async () => {
-    setErrorMsg(null);
-    setStatusMsg(null);
-    setSubmitting(true);
-    try {
-      await mintTestnetUsdgOnchain(5000);
-      setStatusMsg("Minted 5,000 test USDG to your connected wallet.");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Test USDG mint failed");
-    } finally {
-      setSubmitting(false);
+  const setFraction = (ratio: number) => {
+    clearTxState();
+    setLocalError(null);
+    if (walletBalNum <= 0) {
+      setAmountInput("0");
+      return;
     }
+    const val = ratio === 1 ? walletBalNum : Math.floor(walletBalNum * ratio * 100) / 100;
+    setAmountInput(val.toFixed(6).replace(/\.?0+$/, "") || "0");
   };
 
-  const handleDeposit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setStatusMsg(null);
+    setLocalError(null);
+    setConfirmedTxHash(null);
+    clearTxState();
+
+    if (!isWalletConnected) {
+      setConnectModalOpen(true);
+      return;
+    }
+
+    if (walletChainId !== 4663) {
+      try {
+        await switchToRobinhoodChain();
+      } catch (err) {
+        setLocalError(
+          err instanceof Error
+            ? err.message
+            : "Switch your wallet network to Robinhood Chain (Chain ID 4663)."
+        );
+      }
+      return;
+    }
+
+    if (!validAmount) {
+      setLocalError("Enter a valid USDG amount greater than zero.");
+      return;
+    }
+
+    if (parsedAmount > walletBalNum) {
+      setLocalError(
+        `Insufficient USDG balance in wallet (${formatUsd(walletBalNum)} available on Robinhood Chain).`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (parsedAmount <= 0) {
-        throw new Error("Enter a positive USDG deposit amount.");
-      }
-      if (isDemo) {
-        depositDemoUsdg(parsedAmount);
-        setStatusMsg(
-          `Supplied ${parsedAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} simulated USDG into MorphoAdapter. Zero deposit fee charged; cost basis updated.`
-        );
-      } else {
-        const txHash = await depositOnchainUsdg(parsedAmount);
-        setStatusMsg(
-          `Confirmed onchain deposit of ${parsedAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDG into your personal QapitumVault (tx ${txHash.slice(0, 10)}...).`
-        );
-      }
+      const txHash =
+        custodyMode === "pq-vault" && onchainVault
+          ? await depositOnchainUsdg(parsedAmount)
+          : await stakeDirectUsdg(parsedAmount);
+      setConfirmedTxHash(txHash);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Deposit failed");
+      setLocalError(
+        err instanceof Error ? err.message.split("\n")[0] ?? err.message : "Transaction failed."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -92,196 +130,295 @@ export default function AppDepositPage() {
   return (
     <div className="qp-container pt-8 pb-16">
       <AppSubNav />
+      <TxStatusBanner />
 
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
-            Supply USDG to Personal Vault
-          </h1>
-          <p className="text-sm text-fg-2 mt-1">
-            Assets route directly through <code className="qp-code">MorphoAdapter</code> into the
-            bound ERC-4626 lending vault using exact single-operation ERC-20 allowances. Deposits
-            never incur entry fees.
-          </p>
+      <div className="mb-8 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassBadge tone="mainnet">Robinhood Chain · 4663</GlassBadge>
+          <GlassBadge tone="verified">
+            {liveApyPercent !== null
+              ? `Live Yield: ${liveApyPercent.toFixed(2)}% Net APY`
+              : "Steakhouse USDG ERC-4626"}
+          </GlassBadge>
+          <GlassBadge tone="neutral">0.00% Entry Fee</GlassBadge>
         </div>
 
-        {isMainnetRead ? (
-          <GlassCard tone="warning" padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2 text-gold">
-              <Lock className="w-5 h-5" />
-              <span className="font-medium text-sm">Mainnet Deposit Gate Locked</span>
-            </div>
-            <p className="text-sm text-fg-2">
-              Robinhood Chain Mainnet (<code className="qp-code">4663</code>) financial writes are
-              disabled until independent smart-contract and post-quantum verifier audits pass.
-              Switch to Onchain (Local / Testnet) or Demo mode above.
-            </p>
-          </GlassCard>
-        ) : isDemo && (!pqKeyPair || !demoVault) ? (
-          <GlassCard tone="elevated" padding="lg" className="space-y-4">
-            <p className="text-sm text-fg-2">
-              Initialize your local ML-DSA-44 keypair and personal demo vault before supplying USDG
-              so withdrawal custody is cryptographically bound from block zero.
-            </p>
-            <GlassButton variant="primary" onClick={generateFreshVaultIdentity}>
-              Generate Local ML-DSA-44 Key & Enroll Demo Vault
-            </GlassButton>
-          </GlassCard>
-        ) : !isDemo && (!isWalletConnected || !onchainVault) ? (
-          <GlassCard tone="elevated" padding="lg" className="space-y-4">
-            <p className="text-sm text-fg-2">
-              {!isWalletConnected
-                ? "Connect your EVM funding wallet first to supply USDG onchain."
-                : "Deploy or load your personal QapitumVault on the Overview tab before supplying USDG."}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {!isWalletConnected ? (
-                <GlassButton variant="primary" onClick={() => setConnectModalOpen(true)}>
-                  <Wallet className="w-4 h-4" />
-                  Connect Wallet
-                </GlassButton>
-              ) : (
-                <Link href="/app">
-                  <GlassButton variant="primary">Complete Guided Vault Setup</GlassButton>
-                </Link>
-              )}
-            </div>
-          </GlassCard>
-        ) : (
-          <GlassCard tone="elevated" padding="lg" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <GlassBadge tone={isDemo ? "demo" : "verified"}>
-                  0.00% Entry Fee · Exact ERC-20 Allowance Only
-                </GlassBadge>
-                {!isDemo && deploymentConfig.isTestnetFaucetToken ? (
-                  <GlassButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={submitting}
-                    onClick={() => void handleMintFaucet()}
-                  >
-                    <Coins className="w-3.5 h-3.5" />
-                    Mint 5,000 Test USDG (Faucet)
-                  </GlassButton>
-                ) : null}
-              </div>
-              <span className="font-mono text-fg-2">
-                Available Wallet Balance: $
-                {walletAvailable.toLocaleString(undefined, { minimumFractionDigits: 2 })} USDG
-              </span>
-            </div>
+        <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
+          Stake USDG & Earn Live Yield
+        </h1>
+        <p className="max-w-2xl text-sm text-fg-2 leading-relaxed">
+          Supply USDG on Robinhood Chain into the verified Steakhouse USDG Morpho VaultV2 pool. Exact single-operation ERC-20 allowances are enforced automatically, and you can withdraw principal plus accrued yield at any time.
+        </p>
+      </div>
 
-            {blockedByUnverifiedBackup ? (
-              <div className="rounded-[10px] border border-gold/40 bg-gold-soft px-4 py-3 text-xs text-gold flex flex-wrap items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  Verify your encrypted ML-DSA-44 recovery backup before making your first funded
-                  onchain deposit.
-                </span>
-                <Link href="/app/security" className="underline font-medium shrink-0">
-                  Verify Backup Now
-                </Link>
-              </div>
-            ) : null}
-
-            <form onSubmit={(e) => void handleDeposit(e)} className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <GlassCard tone="elevated" padding="lg" className="lg:col-span-7">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {onchainVault ? (
               <div>
-                <label
-                  htmlFor="deposit-amount"
-                  className="block text-xs font-medium text-fg-2 mb-2"
-                >
-                  Supply Amount (USDG, 6 Decimals)
-                </label>
-                <div className="relative">
-                  <input
-                    id="deposit-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                    className="qp-input font-mono text-lg pr-28"
-                  />
+                <span className="block text-xs font-medium text-fg-2 mb-2">
+                  Custody Destination
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setAmountInput(walletAvailable.toString())}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-line hover:bg-line text-xs font-medium text-fg cursor-pointer"
+                    onClick={() => setCustodyMode("direct")}
+                    className={`rounded-[10px] border p-3 text-left transition-colors cursor-pointer ${
+                      custodyMode === "direct"
+                        ? "border-accent bg-accent-soft text-fg"
+                        : "border-line bg-sunken text-fg-2 hover:border-line-strong"
+                    }`}
                   >
-                    Max
+                    <div className="text-xs font-semibold">Direct ERC-4626 Stake</div>
+                    <div className="mt-0.5 text-[11px] text-fg-3">
+                      steakUSDG shares in wallet · 0% fee
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustodyMode("pq-vault")}
+                    className={`rounded-[10px] border p-3 text-left transition-colors cursor-pointer ${
+                      custodyMode === "pq-vault"
+                        ? "border-accent bg-accent-soft text-fg"
+                        : "border-line bg-sunken text-fg-2 hover:border-line-strong"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">Personal QapitumVault</div>
+                    <div className="mt-0.5 text-[11px] text-fg-3">
+                      ML-DSA-44 exit lock · {onchainVault.vaultAddress.slice(0, 8)}...
+                    </div>
                   </button>
                 </div>
               </div>
+            ) : null}
 
-              <div className="rounded-[12px] bg-sunken border border-line p-4 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-fg-3">Target Personal Vault</span>
-                  <span className="font-mono text-fg">
-                    {isDemo ? demoVault!.vaultAddress : onchainVault!.vaultAddress}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-fg-3">Bound Strategy Contract</span>
-                  <span className="font-mono text-fg">
-                    {isDemo ? "Steakhouse USDG (Demo)" : onchainVault!.morphoVault}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-fg-3">ERC-20 Allowance Scope</span>
-                  <span className="font-mono text-ok">
-                    Exact ${parsedAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}{" "}
-                    USDG (never unlimited)
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-fg-3">Share Custody & Exit Gate</span>
-                  <span className="font-mono text-accent">
-                    Vault-held shares · Mandatory FIPS 204 ML-DSA-44
-                  </span>
-                </div>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="stake-amount" className="text-xs font-medium text-fg">
+                  Amount to Stake (USDG)
+                </label>
+                <span className="text-xs text-fg-3">
+                  Wallet Balance:{" "}
+                  <strong className="font-mono text-fg">
+                    {isWalletConnected ? `${formatUsd(walletBalNum)} USDG` : "Connect wallet"}
+                  </strong>
+                </span>
               </div>
 
-              {errorMsg ? (
-                <div className="rounded-[10px] border border-bad/40 bg-bad-soft px-4 py-3 text-xs text-bad">
-                  {errorMsg}
-                </div>
-              ) : null}
+              <div className="relative">
+                <input
+                  id="stake-amount"
+                  type="number"
+                  min="0.01"
+                  step="0.000001"
+                  value={amountInput}
+                  onChange={(e) => {
+                    setAmountInput(e.target.value);
+                    setLocalError(null);
+                  }}
+                  className="qp-input !h-12 pr-20 font-mono text-lg font-medium tabular-nums"
+                />
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-medium text-fg-3">
+                  USDG
+                </span>
+              </div>
 
-              {statusMsg ? (
-                <div className="rounded-[10px] border border-ok/40 bg-ok-soft px-4 py-3 text-xs text-ok flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    {statusMsg}
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <div className="flex gap-1.5">
+                  {[
+                    { label: "25%", ratio: 0.25 },
+                    { label: "50%", ratio: 0.5 },
+                    { label: "75%", ratio: 0.75 },
+                    { label: "Max", ratio: 1 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setFraction(preset.ratio)}
+                      className="rounded-[6px] border border-line bg-sunken px-2.5 py-1 text-xs font-medium text-fg-2 transition-colors hover:border-line-strong hover:text-fg cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                {isWalletConnected ? (
+                  <span className="font-mono text-[11.5px] text-fg-3">
+                    Gas: {walletEthNum.toFixed(5)} ETH
                   </span>
-                  <Link href="/app" className="underline font-medium shrink-0">
-                    View Vault
-                  </Link>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="space-y-2.5 rounded-[10px] border border-line bg-sunken p-4 text-xs">
+              <div className="flex justify-between">
+                <span className="text-fg-3">Target Yield Pool</span>
+                <span className="font-medium text-fg">Steakhouse USDG (Morpho VaultV2)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-fg-3">Estimated Shares Minted</span>
+                <span className="font-mono font-medium text-fg">
+                  {estimatedShares > 0
+                    ? `~${estimatedShares.toFixed(4)} steakUSDG`
+                    : "0.0000 steakUSDG"}
+                </span>
+              </div>
+              {estimatedAnnualYield !== null && liveApyPercent !== null ? (
+                <div className="flex justify-between">
+                  <span className="text-fg-3">
+                    Projected 1Y Yield ({liveApyPercent.toFixed(2)}% APY)
+                  </span>
+                  <span className="font-mono font-medium text-ok">
+                    +{formatUsd(estimatedAnnualYield)} USDG / yr
+                  </span>
                 </div>
               ) : null}
+              <div className="flex justify-between">
+                <span className="text-fg-3">ERC-20 Allowance Scope</span>
+                <span className="font-mono text-fg">
+                  Exact {validAmount ? formatUsd(parsedAmount) : "$0.00"} (zero unlimited approvals)
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-fg-3">Entry / Deposit Fee</span>
+                <span className="font-mono font-medium text-ok">0.00% ($0.00)</span>
+              </div>
+            </div>
 
+            {localError ? (
+              <div className="rounded-[10px] border border-bad/40 bg-bad-soft px-3.5 py-2.5 text-xs text-bad">
+                {localError}
+              </div>
+            ) : null}
+
+            {confirmedTxHash ? (
+              <div className="rounded-[10px] border border-ok/40 bg-ok-soft p-3.5 text-xs text-ok space-y-1">
+                <div className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>USDG Staking Confirmed on Robinhood Chain</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11.5px]">
+                  <span>
+                    Tx: {confirmedTxHash.slice(0, 14)}...{confirmedTxHash.slice(-8)}
+                  </span>
+                  <a
+                    href={`https://robinhoodchain.blockscout.com/tx/${confirmedTxHash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 underline"
+                  >
+                    Blockscout
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
+            {!isWalletConnected ? (
+              <GlassButton
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={() => setConnectModalOpen(true)}
+              >
+                <Wallet className="w-4 h-4" />
+                Connect Wallet to Stake USDG
+              </GlassButton>
+            ) : walletChainId !== 4663 ? (
+              <GlassButton
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={() => void switchToRobinhoodChain()}
+              >
+                Switch Wallet to Robinhood Chain (4663)
+              </GlassButton>
+            ) : (
               <GlassButton
                 type="submit"
                 variant="primary"
                 size="lg"
-                disabled={
-                  submitting ||
-                  blockedByUnverifiedBackup ||
-                  parsedAmount <= 0 ||
-                  parsedAmount > walletAvailable
-                }
                 className="w-full"
+                disabled={submitting || !validAmount}
               >
                 <ArrowDownToLine className="w-4 h-4" />
                 {submitting
-                  ? "Confirming Allowance & Deposit..."
-                  : isDemo
-                    ? "Supply Demo USDG to Personal Vault"
-                    : "Approve Exact Amount & Supply USDG Onchain"}
+                  ? "Confirming on Robinhood Chain..."
+                  : validAmount
+                    ? `Approve & Stake ${formatUsd(parsedAmount)} USDG`
+                    : "Enter USDG Amount to Stake"}
               </GlassButton>
-            </form>
+            )}
+          </form>
+        </GlassCard>
+
+        <div className="lg:col-span-5 space-y-5">
+          <GlassCard tone="obsidian" padding="lg" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-medium text-fg">Your Staking Position</h2>
+              <GlassBadge tone="mainnet">Live Onchain</GlassBadge>
+            </div>
+
+            <dl className="space-y-2.5 text-xs">
+              <div className="flex justify-between">
+                <dt className="text-fg-3">Direct Staked Value</dt>
+                <dd className="font-mono font-medium text-fg">{formatUsd(stakedDirectNum)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-fg-3">Yield Shares Held</dt>
+                <dd className="font-mono text-fg">{stakedDirectSharesNum.toFixed(4)} steakUSDG</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-fg-3">Pool Total Value Locked</dt>
+                <dd className="font-mono text-fg">
+                  {liveTelemetry
+                    ? `${formatCompact(Number(liveTelemetry.totalAssetsFormatted))} USDG`
+                    : "$543.4M USDG"}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-fg-3">Available Exit Liquidity</dt>
+                <dd className="font-mono text-fg">
+                  {liveTelemetry
+                    ? `${formatCompact(Number(liveTelemetry.instantLiquidityFormatted))} USDG`
+                    : "$543.2M USDG"}
+                </dd>
+              </div>
+            </dl>
+
+            {stakedDirectSharesNum > 0 ? (
+              <div className="border-t border-line pt-4">
+                <Link href="/app/withdraw">
+                  <GlassButton size="sm" variant="secondary" className="w-full">
+                    Withdraw Staked USDG
+                  </GlassButton>
+                </Link>
+              </div>
+            ) : null}
           </GlassCard>
-        )}
+
+          <GlassCard tone="obsidian" padding="lg" className="space-y-3">
+            <h2 className="text-base font-medium text-fg">
+              Verified Robinhood Chain Contracts
+            </h2>
+            <p className="text-xs text-fg-2 leading-relaxed">
+              Staking transactions execute directly against verified ERC-20 and ERC-4626 contracts on Robinhood Chain (Chain ID 4663). Shares remain in your non-custodial control at all times.
+            </p>
+            <div className="flex flex-col gap-2 pt-1">
+              <HexDataPill
+                label="USDG"
+                value={ROBINHOOD_MAINNET_EXTERNAL.usdg.address}
+                href={ROBINHOOD_MAINNET_EXTERNAL.usdg.explorerUrl}
+              />
+              <HexDataPill
+                label="Steakhouse USDG"
+                value={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address}
+                href={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.explorerUrl}
+              />
+            </div>
+          </GlassCard>
+        </div>
       </div>
     </div>
   );

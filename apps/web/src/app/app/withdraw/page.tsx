@@ -2,498 +2,432 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { bytesToHex, type Address } from "viem";
-import {
-  ArrowUpFromLine,
-  CheckCircle2,
-  Lock,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  Unlock,
-  Wallet
-} from "lucide-react";
-import { encodeCanonicalAuthorization, QapitumAuthAction } from "@qapitum/crypto";
-import { DeterministicDemoVaultEngine, calculateYieldFeeBreakdown } from "@qapitum/sdk";
-import { GlassBadge, GlassButton, GlassCard, HexDataPill } from "@qapitum/ui";
+import { ArrowUpFromLine, CheckCircle2, ExternalLink, Wallet } from "lucide-react";
+import { formatUnits, parseUnits, type Address } from "viem";
+import { calculateYieldFeeBreakdown } from "@qapitum/sdk";
+import { GlassBadge, GlassButton, GlassCard } from "@qapitum/ui";
 import { AppSubNav } from "@/components/layout/AppSubNav";
+import { TxStatusBanner } from "@/components/wallet/TxStatusBanner";
 import { useQapitumApp } from "@/context/QapitumAppContext";
 
-export default function AppWithdrawPage() {
+function formatUsd(n: number): string {
+  return `$${n.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export default function WithdrawPage() {
   const {
-    mode,
     isWalletConnected,
     walletAddress,
+    walletChainId,
+    switchToRobinhoodChain,
     setConnectModalOpen,
-    activeChainId,
-    onchainVault,
+    directStakedShares,
+    directStakedAssets,
+    unstakeDirectUsdg,
     pqKeyPair,
-    statuses,
-    demoVault,
-    unlockStoredBackup,
-    signAndWithdrawDemoUsdg,
+    onchainVault,
+    clearTxState,
     signAndWithdrawOnchainUsdg,
-    generateFreshVaultIdentity
   } = useQapitumApp();
 
-  const isDemo = mode === "demo";
-  const isMainnetRead = mode === "mainnet-read-only";
+  const hasDirectPosition = directStakedShares > 0n;
+  const hasVaultPosition = Boolean(onchainVault && onchainVault.currentShares > 0n);
 
-  const defaultRecipient = isDemo
-    ? (demoVault?.ownerAddress ?? "0x71C95911E9a5D330f4D621842EC243EE1343292e")
-    : (walletAddress ?? onchainVault?.owner ?? "0x71C95911E9a5D330f4D621842EC243EE1343292e");
-
-  const [amountInput, setAmountInput] = useState<string>("1000");
-  const [recipientInput, setRecipientInput] = useState<string>(defaultRecipient);
-  const [unlockPass, setUnlockPass] = useState<string>("");
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [sourceMode, setSourceMode] = useState<"direct" | "pq-vault">("direct");
+  const [amountInput, setAmountInput] = useState("100");
+  const [redeemAll, setRedeemAll] = useState(false);
+  const [recipient, setRecipient] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [confirmedTxHash, setConfirmedTxHash] = useState<string | null>(null);
+  const [signatureBytes, setSignatureBytes] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!isDemo && walletAddress) {
-      setRecipientInput((prev) =>
-        prev === "0x71C95911E9a5D330f4D621842EC243EE1343292e" ? walletAddress : prev
-      );
+    if (!hasDirectPosition && hasVaultPosition) {
+      setSourceMode("pq-vault");
     }
-  }, [isDemo, walletAddress]);
+  }, [hasDirectPosition, hasVaultPosition]);
 
-  const grossVaultAssets = isDemo
-    ? demoVault
-      ? DeterministicDemoVaultEngine.grossPositionAssets(demoVault)
-      : 0n
-    : (onchainVault?.grossPositionAssets ?? 0n);
+  useEffect(() => {
+    if (walletAddress && !recipient) {
+      setRecipient(walletAddress);
+    }
+  }, [recipient, walletAddress]);
 
-  const trackedShares = isDemo
-    ? (demoVault?.trackedShares ?? 0n)
-    : (onchainVault?.currentShares ?? 0n);
+  const directMaxUsdg = Number(formatUnits(directStakedAssets, 6));
+  const vaultMaxUsdg = onchainVault
+    ? Number(formatUnits(onchainVault.grossPositionAssets, 6))
+    : 0;
+  const activeMaxUsdg = sourceMode === "pq-vault" ? vaultMaxUsdg : directMaxUsdg;
 
-  const costBasis = isDemo
-    ? (demoVault?.costBasisAssets ?? 0n)
-    : (onchainVault?.costBasisAssets ?? 0n);
+  const requestedUsdg = redeemAll ? activeMaxUsdg : Number(amountInput);
+  const validAmount = Number.isFinite(requestedUsdg) && requestedUsdg > 0;
 
-  const lossCarry = isDemo
-    ? (demoVault?.lossCarryforwardAssets ?? 0n)
-    : (onchainVault?.lossCarryforwardAssets ?? 0n);
-
-  const feeBps = isDemo ? (demoVault?.feeBps ?? 0) : (onchainVault?.feeBps ?? 0);
-
-  const maxWithdrawFloat = Number(grossVaultAssets) / 1e6;
-  const parsedAmount = Number(amountInput) || 0;
-  const amountMicro = BigInt(Math.max(0, Math.round(parsedAmount * 1_000_000)));
-
-  const breakdown = useMemo(() => {
-    if (trackedShares === 0n || amountMicro <= 0n || amountMicro > grossVaultAssets) {
+  const vaultFeeBreakdown = useMemo(() => {
+    if (sourceMode !== "pq-vault" || !onchainVault || onchainVault.currentShares === 0n) {
       return null;
     }
-    const sharesNeeded =
-      grossVaultAssets > 0n ? (amountMicro * trackedShares + grossVaultAssets - 1n) / grossVaultAssets : 0n;
-    const sharesToBurn = sharesNeeded > trackedShares ? trackedShares : sharesNeeded;
+    if (!validAmount) return null;
+
+    const grossReq = redeemAll
+      ? onchainVault.grossPositionAssets
+      : parseUnits(Math.min(requestedUsdg, vaultMaxUsdg).toFixed(6), 6);
+    if (grossReq <= 0n || onchainVault.grossPositionAssets === 0n) return null;
+
+    const sharesToBurn = redeemAll
+      ? onchainVault.currentShares
+      : (onchainVault.currentShares * grossReq) / onchainVault.grossPositionAssets;
+    if (sharesToBurn <= 0n) return null;
 
     return calculateYieldFeeBreakdown({
-      totalVaultShares: trackedShares,
-      sharesToBurn,
-      grossAssetsOut: amountMicro,
-      costBasisAssets: costBasis,
-      lossCarryforwardAssets: lossCarry,
-      feeBps,
-      feeRecipientConfigured: feeBps > 0
+      totalVaultShares: onchainVault.currentShares,
+      sharesToBurn:
+        sharesToBurn > onchainVault.currentShares ? onchainVault.currentShares : sharesToBurn,
+      grossAssetsOut:
+        grossReq > onchainVault.grossPositionAssets ? onchainVault.grossPositionAssets : grossReq,
+      costBasisAssets: onchainVault.costBasisAssets,
+      lossCarryforwardAssets: onchainVault.lossCarryforwardAssets,
+      feeBps: onchainVault.feeBps,
+      feeRecipientConfigured:
+        onchainVault.feeRecipient !== "0x0000000000000000000000000000000000000000",
     });
-  }, [trackedShares, amountMicro, grossVaultAssets, costBasis, lossCarry, feeBps]);
+  }, [onchainVault, redeemAll, requestedUsdg, sourceMode, validAmount, vaultMaxUsdg]);
 
-  const canonicalPreviewHex = useMemo(() => {
-    if (!breakdown) return null;
-    const vaultAddr = isDemo ? demoVault?.vaultAddress : onchainVault?.vaultAddress;
-    const strategyAddr = isDemo ? demoVault?.strategyAddress : onchainVault?.morphoVault;
-    const assetAddr = isDemo ? demoVault?.assetAddress : onchainVault?.asset;
-    const nonce = isDemo ? demoVault?.nonce : onchainVault?.nonce;
-    if (!vaultAddr || !strategyAddr || !assetAddr || nonce === undefined) return null;
-
-    try {
-      const payload = encodeCanonicalAuthorization({
-        chainId: isDemo ? 31337n : BigInt(activeChainId),
-        vault: vaultAddr,
-        action: QapitumAuthAction.WITHDRAW_ASSETS,
-        strategyAddress: strategyAddr,
-        protocolFeeBps: feeBps,
-        targetAddress: assetAddr,
-        primaryAmount: amountMicro,
-        recipient: recipientInput as Address,
-        minOutput: breakdown.netAssetsToRecipient,
-        nonce,
-        deadline: BigInt(Math.floor(Date.now() / 1000) + 3600)
-      });
-      return bytesToHex(payload);
-    } catch {
-      return null;
-    }
-  }, [activeChainId, amountMicro, breakdown, demoVault, feeBps, isDemo, onchainVault, recipientInput]);
-
-  const isIndependentGasPayer =
-    !isDemo &&
-    Boolean(walletAddress) &&
-    Boolean(onchainVault) &&
-    walletAddress!.toLowerCase() !== onchainVault!.owner.toLowerCase();
-
-  const handleInlineUnlock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onchainVault) return;
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      await unlockStoredBackup(onchainVault.pkBlobCodehash, unlockPass);
-      setUnlockPass("");
-      setStatusMsg("Unlocked ML-DSA-44 signing key in memory and verified against vault codehash.");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Unlock failed");
-    } finally {
-      setSubmitting(false);
-    }
+  const handleSetMax = () => {
+    setRedeemAll(true);
+    setAmountInput(activeMaxUsdg.toFixed(6).replace(/\.?0+$/, "") || "0");
+    setLocalError(null);
   };
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
-    setStatusMsg(null);
-    setErrorMsg(null);
+    setLocalError(null);
+    setConfirmedTxHash(null);
+    setSignatureBytes(null);
+    clearTxState();
+
+    if (!isWalletConnected) {
+      setConnectModalOpen(true);
+      return;
+    }
+    if (walletChainId !== 4663) {
+      try {
+        await switchToRobinhoodChain();
+      } catch (err) {
+        setLocalError(
+          err instanceof Error
+            ? err.message
+            : "Switch your wallet network to Robinhood Chain (Chain ID 4663)."
+        );
+      }
+      return;
+    }
+    if (!/^0x[0-9a-fA-F]{40}$/.test(recipient.trim())) {
+      setLocalError("Enter a valid 20-byte EVM recipient address (0x...).");
+      return;
+    }
+    if (!validAmount || requestedUsdg > activeMaxUsdg + 0.000001) {
+      setLocalError(`Enter a valid withdrawal amount up to ${formatUsd(activeMaxUsdg)} USDG.`);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      if (!/^0x[0-9a-fA-F]{40}$/.test(recipientInput.trim())) {
-        throw new Error("Enter a valid 20-byte EVM recipient address.");
-      }
-      if (isDemo) {
-        const res = signAndWithdrawDemoUsdg({
-          amountUsdg: parsedAmount,
-          recipient: recipientInput.trim() as Address
-        });
-        setStatusMsg(
-          `ML-DSA-44 signature (2,420 B) verified against pkBlob codehash. Settled $${(
-            Number(res.breakdown.netAssetsToRecipient) / 1e6
-          ).toFixed(2)} net USDG (fee: $${(Number(res.breakdown.protocolFeeAssets) / 1e6).toFixed(2)}).`
-        );
-      } else {
+      if (sourceMode === "pq-vault") {
         const res = await signAndWithdrawOnchainUsdg({
-          amountUsdg: parsedAmount,
-          recipient: recipientInput.trim() as Address
+          amountUsdg: requestedUsdg,
+          recipient: recipient.trim() as Address,
+          redeemAll,
         });
-        setStatusMsg(
-          `Onchain ML-DSA-44 withdrawal confirmed (tx ${res.txHash.slice(0, 10)}...). Settled ~$${(
-            Number(res.netReceivedEstimate) / 1e6
-          ).toFixed(2)} net USDG to ${recipientInput.slice(0, 8)}...`
-        );
+        setConfirmedTxHash(res.txHash);
+        setSignatureBytes(res.signatureBytes);
+      } else {
+        const txHash = await unstakeDirectUsdg({
+          amountUsdg: requestedUsdg,
+          recipient: recipient.trim() as Address,
+          redeemAll,
+        });
+        setConfirmedTxHash(txHash);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Withdrawal rejected");
+      setLocalError(
+        err instanceof Error ? err.message.split("\n")[0] ?? err.message : "Withdrawal failed."
+      );
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleAdversarialBitFlipTest = () => {
-    setStatusMsg(null);
-    setErrorMsg(null);
-    try {
-      signAndWithdrawDemoUsdg({
-        amountUsdg: parsedAmount,
-        recipient: recipientInput.trim() as Address,
-        tamperSignatureBit: true
-      });
-    } catch (err) {
-      setErrorMsg(
-        `Adversarial Test Passed: Flipped 1 bit at signature byte #42 -> ${
-          err instanceof Error ? err.message : "Rejected"
-        }. Vault state and nonce remained untouched.`
-      );
     }
   };
 
   return (
     <div className="qp-container pt-8 pb-16">
       <AppSubNav />
+      <TxStatusBanner />
 
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
-            Post-Quantum Authorized Withdrawal
-          </h1>
-          <p className="text-sm text-fg-2 mt-1">
-            Every exit requires a valid 2,420-byte NIST FIPS 204 ML-DSA-44 signature over the
-            320-byte canonical vault payload. Any EVM wallet can pay gas to broadcast a signed exit.
-          </p>
+      <div className="mb-8 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassBadge tone="mainnet">Robinhood Chain · 4663</GlassBadge>
+          <GlassBadge tone="verified">Instant Non-Custodial Liquidity</GlassBadge>
+          {sourceMode === "pq-vault" ? (
+            <GlassBadge tone="verified">ML-DSA-44 Verified Exit</GlassBadge>
+          ) : null}
         </div>
 
-        {isMainnetRead ? (
-          <GlassCard tone="warning" padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2 text-gold">
-              <Lock className="w-5 h-5" />
-              <span className="font-medium text-sm">Mainnet Read-Only Mode</span>
-            </div>
-            <p className="text-sm text-fg-2">
-              Mainnet financial writes are disabled pending independent audits. Switch to Onchain
-              (Local / Testnet) or Demo mode above.
-            </p>
-          </GlassCard>
-        ) : isDemo && (!pqKeyPair || !demoVault) ? (
-          <GlassCard tone="elevated" padding="lg" className="space-y-4">
-            <p className="text-sm text-fg-2">
-              Generate your local ML-DSA-44 keypair and supply Demo USDG first.
-            </p>
-            <GlassButton variant="primary" onClick={generateFreshVaultIdentity}>
-              Initialize Local ML-DSA-44 Demo Vault
-            </GlassButton>
-          </GlassCard>
-        ) : !isDemo && !onchainVault ? (
-          <GlassCard tone="elevated" padding="lg" className="space-y-4">
-            <p className="text-sm text-fg-2">
-              Connect a gas-paying EVM wallet and deploy or inspect your personal QapitumVault on
-              the Overview tab first.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {!isWalletConnected ? (
-                <GlassButton variant="primary" onClick={() => setConnectModalOpen(true)}>
-                  <Wallet className="w-4 h-4" />
-                  Connect Gas-Paying Wallet
-                </GlassButton>
-              ) : null}
-              <Link href="/app">
-                <GlassButton variant="secondary">Go to Vault Overview</GlassButton>
-              </Link>
-            </div>
-          </GlassCard>
-        ) : !isDemo && statuses.readOnlyNoLocalKey ? (
-          <GlassCard tone="warning" padding="lg" className="space-y-4">
-            <div className="flex items-center gap-2 text-gold">
-              <Lock className="w-5 h-5" />
-              <h2 className="text-base font-medium text-fg">
-                Unlock Matching ML-DSA-44 Signing Key to Authorize Exit
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-fg-2">
-              Vault <span className="font-mono">{onchainVault!.vaultAddress}</span> requires a
-              valid signature matching <code className="qp-code">pkBlobCodehash</code>{" "}
-              <span className="font-mono">{onchainVault!.pkBlobCodehash.slice(0, 14)}...</span>.
-            </p>
-            {statuses.lockedBackupAvailableForVault ? (
-              <form onSubmit={(e) => void handleInlineUnlock(e)} className="flex flex-wrap gap-2.5 max-w-lg">
-                <input
-                  type="password"
-                  value={unlockPass}
-                  onChange={(e) => setUnlockPass(e.target.value)}
-                  placeholder="Enter backup passphrase"
-                  className="qp-input text-xs flex-1 min-w-[220px] !py-2"
-                />
-                <GlassButton
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  disabled={unlockPass.length < 8 || submitting}
-                >
-                  <Unlock className="w-3.5 h-3.5" />
-                  Unlock Signing Key
-                </GlassButton>
-              </form>
-            ) : (
-              <Link href="/app/security">
-                <GlassButton variant="primary" size="sm">
-                  Restore Encrypted Backup JSON
-                </GlassButton>
-              </Link>
-            )}
-            {errorMsg ? <p className="text-xs text-bad">{errorMsg}</p> : null}
-          </GlassCard>
-        ) : (
-          <GlassCard tone="elevated" padding="lg" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <GlassBadge tone="verified">
-                  Signing Key: <span className="font-mono">{pqKeyPair!.fingerprint.slice(0, 14)}...</span>
-                </GlassBadge>
-                {isIndependentGasPayer ? (
-                  <GlassBadge tone="amber">
-                    Independent Gas Payer Active (Owner Bypass Protected)
-                  </GlassBadge>
-                ) : null}
-              </div>
-              <span className="font-mono text-fg-2">
-                Withdrawable Gross Position: $
-                {maxWithdrawFloat.toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2
-                })}{" "}
-                USDG
-              </span>
-            </div>
+        <h1 className="text-2xl sm:text-3xl font-medium tracking-tight text-fg">
+          Withdraw Staked USDG
+        </h1>
+        <p className="max-w-2xl text-sm text-fg-2 leading-relaxed">
+          Redeem yield-bearing <code className="qp-code">steakUSDG</code> shares back into USDG directly to your recipient address on Robinhood Chain.
+        </p>
+      </div>
 
-            {!isDemo && !isWalletConnected ? (
-              <div className="rounded-[10px] border border-gold/40 bg-gold-soft px-4 py-3 text-xs text-gold flex flex-wrap items-center justify-between gap-3">
-                <span>
-                  Connect any EVM wallet with gas ETH to broadcast your ML-DSA-44 signed exit
-                  transaction (or use the standalone CLI).
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <GlassCard tone="elevated" padding="lg" className="lg:col-span-7">
+          <form onSubmit={handleWithdraw} className="space-y-5">
+            {onchainVault ? (
+              <div>
+                <span className="block text-xs font-medium text-fg-2 mb-2">
+                  Position Source
                 </span>
-                <GlassButton variant="primary" size="sm" onClick={() => setConnectModalOpen(true)}>
-                  Connect Wallet
-                </GlassButton>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceMode("direct");
+                      setRedeemAll(false);
+                    }}
+                    className={`rounded-[10px] border p-3 text-left transition-colors cursor-pointer ${
+                      sourceMode === "direct"
+                        ? "border-accent bg-accent-soft text-fg"
+                        : "border-line bg-sunken text-fg-2"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">Direct Steakhouse USDG</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-fg-3">
+                      {formatUsd(directMaxUsdg)} staked
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceMode("pq-vault");
+                      setRedeemAll(false);
+                    }}
+                    className={`rounded-[10px] border p-3 text-left transition-colors cursor-pointer ${
+                      sourceMode === "pq-vault"
+                        ? "border-accent bg-accent-soft text-fg"
+                        : "border-line bg-sunken text-fg-2"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">Personal QapitumVault</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-fg-3">
+                      {formatUsd(vaultMaxUsdg)} staked · ML-DSA-44
+                    </div>
+                  </button>
+                </div>
               </div>
             ) : null}
 
-            <form onSubmit={(e) => void handleWithdraw(e)} className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="withdraw-amount"
-                    className="block text-xs font-medium text-fg-2 mb-2"
-                  >
-                    Gross USDG to Redeem
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="withdraw-amount"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value)}
-                      className="qp-input font-mono pr-16"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setAmountInput(maxWithdrawFloat.toFixed(6))}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded bg-line hover:bg-line text-xs text-fg cursor-pointer"
-                    >
-                      Max
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="withdraw-recipient"
-                    className="block text-xs font-medium text-fg-2 mb-2"
-                  >
-                    Bound Recipient Address
-                  </label>
-                  <input
-                    id="withdraw-recipient"
-                    type="text"
-                    value={recipientInput}
-                    onChange={(e) => setRecipientInput(e.target.value)}
-                    className="qp-input font-mono text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-[10px] border border-line bg-sunken px-4 py-3 text-xs text-fg-2 flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-fg">Post-exit custody notice:</strong> Withdrawing USDG
-                  to an ordinary ECDSA wallet moves those tokens outside Qapitum post-quantum
-                  authorization protection. Double-check the recipient address before signing.
-                </span>
-              </div>
-
-              {breakdown ? (
-                <div className="rounded-[12px] bg-sunken border border-line p-4 space-y-2.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-fg-3">Pro-Rata Principal Cost Basis Returned</span>
-                    <span className="font-mono text-fg">
-                      ${(Number(breakdown.principalPortion) / 1e6).toFixed(4)} USDG (0% fee)
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-fg-3">Positive Realized Yield Above Cost Basis</span>
-                    <span className="font-mono text-ok">
-                      +${(Number(breakdown.realizedGain) / 1e6).toFixed(4)} USDG
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-fg-3">Loss Carryforward Absorbed First</span>
-                    <span className="font-mono text-fg-2">
-                      ${(Number(breakdown.lossOffsetApplied) / 1e6).toFixed(4)} USDG
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-fg-3">
-                      Protocol Fee on Net Yield ({(feeBps / 100).toFixed(2)}%)
-                    </span>
-                    <span className="font-mono text-gold">
-                      -${(Number(breakdown.protocolFeeAssets) / 1e6).toFixed(4)} USDG
-                    </span>
-                  </div>
-                  <div className="flex justify-between pt-2 border-t border-line text-sm font-medium">
-                    <span className="text-fg">Estimated Net USDG to Recipient</span>
-                    <span className="font-mono text-accent">
-                      ${(Number(breakdown.netAssetsToRecipient) / 1e6).toFixed(4)} USDG
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-
-              {canonicalPreviewHex ? (
-                <div className="rounded-[10px] bg-sunken border border-line p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-fg-3">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Terminal className="w-3.5 h-3.5 text-accent" />
-                      320-Byte Strategy & Fee-Bound Payload (
-                      <code className="qp-code">QAPITUM_PQ_AUTH_V1_MLDSA44</code>)
-                    </span>
-                    <HexDataPill value={canonicalPreviewHex} headChars={12} tailChars={8} />
-                  </div>
-                  <div className="font-mono text-[10px] leading-relaxed text-fg-3 break-all line-clamp-3">
-                    {canonicalPreviewHex}
-                  </div>
-                </div>
-              ) : null}
-
-              {errorMsg ? (
-                <div className="rounded-[10px] border border-gold/40 bg-gold-soft px-4 py-3 text-xs text-gold flex items-start gap-2.5">
-                  <ShieldAlert className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              ) : null}
-
-              {statusMsg ? (
-                <div className="rounded-[10px] border border-ok/40 bg-ok-soft px-4 py-3 text-xs text-ok flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-ok shrink-0 mt-0.5" />
-                  <span>{statusMsg}</span>
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap gap-3">
-                <GlassButton
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  disabled={
-                    submitting ||
-                    (!isDemo && !isWalletConnected) ||
-                    !breakdown ||
-                    amountMicro <= 0n ||
-                    amountMicro > grossVaultAssets
-                  }
-                  className="flex-1 min-w-[220px]"
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="withdraw-amount" className="text-xs font-medium text-fg">
+                  Withdrawal Amount (USDG)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSetMax}
+                  className="text-xs font-medium text-accent hover:underline cursor-pointer"
                 >
-                  <ArrowUpFromLine className="w-4 h-4" />
-                  {submitting
-                    ? "Signing & Verifying ML-DSA-44..."
-                    : isDemo
-                      ? "Sign ML-DSA-44 & Withdraw Demo USDG"
-                      : "Sign ML-DSA-44 & Broadcast Onchain Exit"}
-                </GlassButton>
-                {isDemo ? (
-                  <GlassButton
-                    type="button"
-                    variant="secondary"
-                    size="lg"
-                    disabled={!breakdown}
-                    onClick={handleAdversarialBitFlipTest}
-                  >
-                    <ShieldCheck className="w-4 h-4 text-gold" />
-                    Test 1-Bit Tamper Rejection
-                  </GlassButton>
-                ) : null}
+                  Withdraw Max ({formatUsd(activeMaxUsdg)})
+                </button>
               </div>
-            </form>
-          </GlassCard>
-        )}
+              <input
+                id="withdraw-amount"
+                type="number"
+                min="0.000001"
+                step="0.000001"
+                value={redeemAll ? activeMaxUsdg.toFixed(6) : amountInput}
+                onChange={(e) => {
+                  setRedeemAll(false);
+                  setAmountInput(e.target.value);
+                  setLocalError(null);
+                }}
+                className="qp-input !h-12 font-mono text-lg font-medium tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="withdraw-recipient" className="block text-xs font-medium text-fg mb-1.5">
+                Recipient EVM Address
+              </label>
+              <input
+                id="withdraw-recipient"
+                type="text"
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+                placeholder="0x..."
+                className="qp-input font-mono text-xs"
+              />
+            </div>
+
+            {sourceMode === "direct" ? (
+              <div className="space-y-2 rounded-[10px] border border-line bg-sunken p-4 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-fg-3">Staked Balance</span>
+                  <span className="font-mono text-fg">{formatUsd(directMaxUsdg)} USDG</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-fg-3">Withdrawal Fee</span>
+                  <span className="font-mono font-medium text-ok">0.00% ($0.00)</span>
+                </div>
+                <div className="flex justify-between border-t border-line pt-2 font-medium text-fg">
+                  <span>Net USDG to Recipient</span>
+                  <span className="font-mono">
+                    {validAmount ? formatUsd(Math.min(requestedUsdg, directMaxUsdg)) : "$0.00"}
+                  </span>
+                </div>
+              </div>
+            ) : vaultFeeBreakdown ? (
+              <div className="space-y-2 rounded-[10px] border border-line bg-sunken p-4 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-fg-3">Principal Portion (0% fee)</span>
+                  <span className="font-mono text-fg">
+                    {formatUsd(Number(formatUnits(vaultFeeBreakdown.principalPortion, 6)))}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-fg-3">Realized Net Yield</span>
+                  <span className="font-mono text-ok">
+                    +{formatUsd(Number(formatUnits(vaultFeeBreakdown.realizedGain, 6)))}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-fg-3">
+                    Vault Performance Fee ({((onchainVault?.feeBps ?? 0) / 100).toFixed(2)}%)
+                  </span>
+                  <span className="font-mono text-fg">
+                    -{formatUsd(Number(formatUnits(vaultFeeBreakdown.protocolFeeAssets, 6)))}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-line pt-2 font-medium text-fg">
+                  <span>Net USDG to Recipient</span>
+                  <span className="font-mono">
+                    {formatUsd(Number(formatUnits(vaultFeeBreakdown.netAssetsToRecipient, 6)))}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            {sourceMode === "pq-vault" && !pqKeyPair ? (
+              <div className="rounded-[10px] border border-gold/40 bg-gold-soft p-3 text-xs text-gold">
+                Your ML-DSA-44 secret key is currently locked.{" "}
+                <Link href="/app/security" className="font-medium underline">
+                  Unlock your encrypted backup
+                </Link>{" "}
+                to sign a Personal Vault withdrawal.
+              </div>
+            ) : null}
+
+            {localError ? (
+              <div className="rounded-[10px] border border-bad/40 bg-bad-soft p-3 text-xs text-bad">
+                {localError}
+              </div>
+            ) : null}
+
+            {confirmedTxHash ? (
+              <div className="rounded-[10px] border border-ok/40 bg-ok-soft p-3.5 text-xs text-ok space-y-1">
+                <div className="flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    Withdrawal Settled on Robinhood Chain
+                    {signatureBytes
+                      ? ` (${signatureBytes.toLocaleString()}-byte ML-DSA-44 signature)`
+                      : ""}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11.5px]">
+                  <span>
+                    Tx: {confirmedTxHash.slice(0, 14)}...{confirmedTxHash.slice(-8)}
+                  </span>
+                  <a
+                    href={`https://robinhoodchain.blockscout.com/tx/${confirmedTxHash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 underline"
+                  >
+                    Blockscout
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
+            {!isWalletConnected ? (
+              <GlassButton
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={() => setConnectModalOpen(true)}
+              >
+                <Wallet className="w-4 h-4" />
+                Connect Wallet to Withdraw
+              </GlassButton>
+            ) : walletChainId !== 4663 ? (
+              <GlassButton
+                type="button"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={() => void switchToRobinhoodChain()}
+              >
+                Switch Wallet to Robinhood Chain (4663)
+              </GlassButton>
+            ) : (
+              <GlassButton
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="w-full"
+                disabled={
+                  submitting || activeMaxUsdg <= 0 || (sourceMode === "pq-vault" && !pqKeyPair)
+                }
+              >
+                <ArrowUpFromLine className="w-4 h-4" />
+                {submitting
+                  ? "Settling Withdrawal on Robinhood Chain..."
+                  : activeMaxUsdg <= 0
+                    ? "No Staked USDG Balance to Withdraw"
+                    : sourceMode === "pq-vault"
+                      ? "Sign ML-DSA-44 & Withdraw USDG"
+                      : `Withdraw ${validAmount ? formatUsd(Math.min(requestedUsdg, directMaxUsdg)) : ""} USDG`}
+              </GlassButton>
+            )}
+          </form>
+        </GlassCard>
+
+        <GlassCard tone="obsidian" padding="lg" className="lg:col-span-5 space-y-4">
+          <h2 className="text-base font-medium text-fg">Non-Custodial Exit Guarantees</h2>
+          <p className="text-xs text-fg-2 leading-relaxed">
+            Staked USDG liquidity lives directly on Robinhood Chain (Chain ID 4663) with zero lockup periods, zero withdrawal queues, and zero administrative pause keys over user redemptions.
+          </p>
+          <ul className="space-y-2.5 text-xs text-fg-2 leading-relaxed">
+            <li>
+              <strong className="text-fg">Direct ERC-4626 Staking:</strong> Calls{" "}
+              <code className="qp-code">redeem</code> or <code className="qp-code">withdraw</code>{" "}
+              directly on <code className="qp-code">0xBeEf...09dd</code> with 0% fee.
+            </li>
+            <li>
+              <strong className="text-fg">Personal QapitumVault:</strong> Verifies a 2,420-byte NIST FIPS 204 ML-DSA-44 signature over the 320-byte domain-separated authorization struct onchain.
+            </li>
+            <li>
+              <strong className="text-fg">CLI Independent Exit:</strong> Both direct positions and personal vaults can be exited directly against any Robinhood Chain RPC endpoint via{" "}
+              <code className="qp-code">@qapitum/sdk</code> without this website.
+            </li>
+          </ul>
+        </GlassCard>
       </div>
     </div>
   );

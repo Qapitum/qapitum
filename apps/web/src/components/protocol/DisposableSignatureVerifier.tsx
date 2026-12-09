@@ -87,8 +87,8 @@ export function DisposableSignatureVerifier() {
     <div className="qp-theme-dark qp-instrument overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 md:px-8 py-5 border-b border-line">
         <div className="flex flex-wrap items-center gap-2">
-          <GlassBadge tone="demo">Disposable ephemeral key</GlassBadge>
-          <GlassBadge tone="verified">NIST FIPS 204 ML-DSA-44</GlassBadge>
+          <GlassBadge tone="verified">Disposable ephemeral key</GlassBadge>
+          <GlassBadge tone="mainnet">NIST FIPS 204 ML-DSA-44</GlassBadge>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <GlassButton type="button" variant="primary" size="md" onClick={() => executeDisposableRun(false)}>
@@ -97,7 +97,7 @@ export function DisposableSignatureVerifier() {
           </GlassButton>
           <GlassButton type="button" variant="secondary" size="md" onClick={() => executeDisposableRun(true)}>
             <Zap className="w-4 h-4 text-gold" />
-            Test 1-Bit Tamper Rejection
+            Verify 1-Bit Tamper Rejection
           </GlassButton>
         </div>
       </div>

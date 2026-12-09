@@ -1,84 +1,69 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   createPublicClient,
   createWalletClient,
   custom,
+  formatUnits,
   http,
   keccak256,
+  parseAbiItem,
   parseUnits,
   stringToHex,
-  zeroAddress,
   type Address,
-  type Hex
+  type Hex,
 } from "viem";
-import { useAccount, useConnect, useConnectors, useDisconnect, useSwitchChain } from "wagmi";
 import {
-  localAnvilChain,
-  QAPITUM_FEE_POLICY,
-  robinhoodMainnetChain,
-  robinhoodTestnetChain
-} from "@qapitum/config";
+  useAccount,
+  useConnect,
+  useConnectors,
+  useDisconnect,
+  useSwitchChain,
+} from "wagmi";
 import {
   createEncryptedBackup,
   generatePqKeyPair,
   prepareMlDsa44PkBlob,
-  QapitumAuthAction,
   restoreEncryptedBackup,
-  signVaultAuthorization,
   zeroizeBytes,
-  type Argon2Profile,
   type EncryptedRecoveryBackupV1,
-  type QapitumPqKeyPair
+  type QapitumPqKeyPair,
 } from "@qapitum/crypto";
 import {
-  calculateYieldFeeBreakdown,
-  DeterministicDemoVaultEngine,
   ERC20_READ_WRITE_ABI,
-  fetchLiveRobinhoodMorphoTelemetry,
   MORPHO_VAULT_V2_ABI,
   QAPITUM_VAULT_ABI,
-  QAPITUM_VAULT_FACTORY_ABI,
   QapitumVaultClient,
-  TESTNET_USDG_ABI,
-  type DemoVaultState,
+  fetchLiveRobinhoodMorphoTelemetry,
   type LiveMorphoMarketTelemetry,
   type OnchainVaultActivityEvent,
   type OnchainVaultSnapshot,
-  type YieldFeeBreakdown
 } from "@qapitum/sdk";
 import {
+  localAnvilChain,
+  robinhoodMainnetChain,
+  robinhoodTestnetChain,
+} from "@qapitum/config";
+import {
   buildExplorerTxUrl,
-  clearDeploymentOverride,
-  getChainDeploymentConfig,
-  saveDeploymentOverride,
+  getDefaultPreferredChainId,
+  getDeploymentConfig,
+  saveRuntimeDeploymentOverride,
   type ChainDeploymentConfig,
-  type RuntimeDeploymentOverride
+  type RuntimeDeploymentOverride,
+  type SupportedQapitumChainId,
 } from "@/lib/deployments";
-import { getAddEthereumChainParameter } from "@/lib/wagmi";
 
-export type AppEnvironmentMode = "demo" | "onchain" | "testnet" | "mainnet-read-only";
-
-export interface StoredEncryptedKeyRecord {
-  fingerprint: Hex;
-  pkBlobCodehash: Hex;
-  envelope: EncryptedRecoveryBackupV1;
-  createdAt: string;
-  restoreVerifiedAt: string | null;
-  associatedVaults: Address[];
-}
-
-export type TransactionLifecycleStatus =
-  | "idle"
-  | "awaiting_wallet"
-  | "submitted"
-  | "confirmed"
-  | "reverted"
-  | "error";
-
-export interface TransactionLifecycleState {
-  status: TransactionLifecycleStatus;
+export interface TxStatusState {
+  status: "idle" | "awaiting_wallet" | "submitted" | "confirmed" | "reverted" | "error";
   label: string | null;
   txHash: Hex | null;
   explorerUrl: string | null;
@@ -86,244 +71,187 @@ export interface TransactionLifecycleState {
   errorMessage: string | null;
 }
 
-export interface VaultSecurityStatuses {
-  walletConnected: boolean;
-  networkSupportedForWrites: boolean;
-  contractsConfigured: boolean;
-  vaultDeployed: boolean;
-  pqConfiguredOnchain: boolean;
-  localSigningKeyUnlocked: boolean;
-  localKeyMatchesVault: boolean;
-  lockedBackupAvailableForVault: boolean;
-  recoveryVerified: boolean;
-  readOnlyNoLocalKey: boolean;
+export interface ConnectedWalletOption {
+  id: string;
+  name: string;
+  type: string;
 }
 
-interface QapitumContextValue {
-  mode: AppEnvironmentMode;
-  setMode: (m: AppEnvironmentMode) => void;
-  // Wallet connectivity
+interface EIP1193ProviderLike {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+}
+
+interface QapitumAppContextValue {
+  activeChainId: SupportedQapitumChainId;
+  setPreferredChainId: (chainId: SupportedQapitumChainId) => Promise<void>;
+  switchToRobinhoodChain: () => Promise<void>;
+  deploymentConfig: ChainDeploymentConfig;
+
   isWalletConnected: boolean;
   walletAddress: Address | null;
   walletChainId: number | null;
-  connectorName: string | null;
+  walletMatchesActiveChain: boolean;
+  availableWallets: ConnectedWalletOption[];
   connectModalOpen: boolean;
   setConnectModalOpen: (open: boolean) => void;
-  disconnectWallet: () => void;
-  switchOrAddNetwork: (targetChainId: 31337 | 46630 | 4663) => Promise<void>;
-  // Deployment & Runtime config
-  activeChainId: 31337 | 46630 | 4663;
-  deploymentConfig: ChainDeploymentConfig;
-  updateRuntimeDeployment: (override: RuntimeDeploymentOverride) => void;
-  resetRuntimeDeployment: (chainId: 31337 | 46630) => void;
-  // Vault & Balances (Onchain)
-  discoveredVaults: Address[];
-  selectedVaultAddress: Address | null;
-  selectVaultAddress: (vault: Address | null) => void;
-  inspectManualVaultAddress: (vaultInput: string) => Promise<void>;
-  onchainVault: OnchainVaultSnapshot | null;
-  onchainActivities: OnchainVaultActivityEvent[];
+  connectWithConnector: (connectorId: string) => Promise<void>;
+  disconnectEvmWallet: () => Promise<void>;
+
+  pqKeyPair: QapitumPqKeyPair | null;
+  activeKeyCodehash: Hex | null;
+  backupEnvelope: EncryptedRecoveryBackupV1 | null;
+  backupConfirmed: boolean;
+  generateFreshVaultIdentity: () => void;
+  lockActivePqKey: () => void;
+  unlockStoredBackup: (passphrase: string) => Promise<void>;
+  exportEncryptedKeyBackup: (passphrase: string) => Promise<EncryptedRecoveryBackupV1>;
+  verifyBackupRestoreCheck: (passphrase: string) => Promise<boolean>;
+  importEncryptedKeyBackup: (
+    backup: EncryptedRecoveryBackupV1,
+    passphrase: string
+  ) => Promise<void>;
+  clearStoredEncryptedBackup: () => void;
+
   walletOnchainUsdgBalance: bigint;
   walletNativeEthBalance: bigint;
+  directStakedShares: bigint;
+  directStakedAssets: bigint;
+  directStakeActivities: OnchainVaultActivityEvent[];
+  stakeDirectUsdg: (amountUsdg: number) => Promise<Hex>;
+  unstakeDirectUsdg: (params: {
+    amountUsdg: number;
+    recipient: Address;
+    redeemAll?: boolean;
+  }) => Promise<Hex>;
+
+  discoveredVaultAddresses: Address[];
+  selectedVaultAddress: Address | null;
+  setSelectedVaultAddress: (vault: Address | null) => void;
+  onchainVault: OnchainVaultSnapshot | null;
+  onchainActivities: OnchainVaultActivityEvent[];
   onchainLoading: boolean;
-  refreshOnchainState: () => Promise<void>;
-  // Transaction lifecycle
-  txState: TransactionLifecycleState;
+  txState: TxStatusState;
   clearTxState: () => void;
+  refreshOnchainState: () => Promise<void>;
   deployOnchainVault: () => Promise<Address>;
-  mintTestnetUsdgOnchain: (amountUsdg: number) => Promise<Hex>;
   depositOnchainUsdg: (amountUsdg: number) => Promise<Hex>;
   signAndWithdrawOnchainUsdg: (params: {
     amountUsdg: number;
     recipient: Address;
-    slippageBps?: number;
-  }) => Promise<{ txHash: Hex; netReceivedEstimate: bigint }>;
-  // Post-Quantum Key & Encrypted-Only Backup Management
-  connectedOwnerAddress: Address;
-  pqKeyPair: QapitumPqKeyPair | null;
-  activeKeyCodehash: Hex | null;
-  backupEnvelope: EncryptedRecoveryBackupV1 | null;
-  storedBackups: StoredEncryptedKeyRecord[];
-  statuses: VaultSecurityStatuses;
-  generateFreshVaultIdentity: () => void;
-  lockActivePqKey: () => void;
-  exportEncryptedKeyBackup: (
-    passphrase: string,
-    profile?: Argon2Profile
-  ) => Promise<EncryptedRecoveryBackupV1>;
-  verifyBackupRestoreCheck: (
-    passphrase: string,
-    envelopeOverride?: EncryptedRecoveryBackupV1
-  ) => Promise<void>;
-  unlockStoredBackup: (pkBlobCodehashOrFingerprint: Hex, passphrase: string) => Promise<void>;
-  importEncryptedKeyBackup: (
-    envelope: EncryptedRecoveryBackupV1,
-    passphrase: string
-  ) => Promise<void>;
-  // Demo Mode & Live Telemetry
-  demoVault: DemoVaultState | null;
+    redeemAll?: boolean;
+  }) => Promise<{ txHash: Hex; signatureBytes: number }>;
+  saveCustomNetworkDeployment: (
+    chainId: SupportedQapitumChainId,
+    override: RuntimeDeploymentOverride
+  ) => void;
+  resetCustomNetworkDeployment: (chainId: SupportedQapitumChainId) => void;
+
   liveTelemetry: LiveMorphoMarketTelemetry | null;
   telemetryLoading: boolean;
+  telemetryError: string | null;
   refreshTelemetry: () => Promise<void>;
-  depositDemoUsdg: (amountUsdg: number) => void;
-  simulateDemoYield: (bps: number) => void;
-  signAndWithdrawDemoUsdg: (params: {
-    amountUsdg: number;
-    recipient: Address;
-    tamperSignatureBit?: boolean;
-  }) => { breakdown: YieldFeeBreakdown; signatureHex: string; messageHex: string };
-  rotateDemoPqKey: () => { newFingerprint: string; signatureHex: string };
 }
 
-const QapitumAppContext = createContext<QapitumContextValue | null>(null);
+const ENCRYPTED_KEY_STORAGE_KEY = "qapitum.encryptedPqBackup.v2";
+const BACKUP_CONFIRMED_FP_KEY = "qapitum.backupConfirmedFp.v2";
+const PREFERRED_CHAIN_KEY = "qapitum.preferredChainId.v2";
 
-const DEFAULT_DEMO_OWNER: Address = "0x71C95911E9a5D330f4D621842EC243EE1343292e";
-const ENCRYPTED_BACKUPS_STORAGE_KEY = "qapitum.encrypted_backups.v1";
+const QapitumAppContext = createContext<QapitumAppContextValue | null>(null);
 
-function loadStoredEncryptedBackups(): StoredEncryptedKeyRecord[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(ENCRYPTED_BACKUPS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as StoredEncryptedKeyRecord[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function resolveViemChain(chainId: SupportedQapitumChainId) {
+  if (chainId === 4663) return robinhoodMainnetChain;
+  if (chainId === 46630) return robinhoodTestnetChain;
+  return localAnvilChain;
 }
 
-function persistStoredEncryptedBackups(records: StoredEncryptedKeyRecord[]): void {
-  if (typeof window === "undefined") return;
-  // Security invariant: verify no plaintext secretKey or seed property exists before writing
-  const sanitized = records.map((r) => ({
-    fingerprint: r.fingerprint,
-    pkBlobCodehash: r.pkBlobCodehash,
-    envelope: r.envelope,
-    createdAt: r.createdAt,
-    restoreVerifiedAt: r.restoreVerifiedAt,
-    associatedVaults: r.associatedVaults
-  }));
-  window.localStorage.setItem(ENCRYPTED_BACKUPS_STORAGE_KEY, JSON.stringify(sanitized));
-}
-
-function resolveChainObj(chainId: 31337 | 46630 | 4663, rpcUrl: string) {
-  if (chainId === 31337) {
-    return {
-      ...localAnvilChain,
-      rpcUrls: { default: { http: [rpcUrl] } }
-    };
+function cleanWalletError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const firstLine = err.message.split("\n")[0] ?? err.message;
+  if (/User rejected|user rejected|ACTION_REJECTED/i.test(firstLine)) {
+    return "Transaction or signature request was cancelled in your wallet.";
   }
-  if (chainId === 46630) {
-    return {
-      ...robinhoodTestnetChain,
-      rpcUrls: { default: { http: [rpcUrl] } }
-    };
-  }
-  return {
-    ...robinhoodMainnetChain,
-    rpcUrls: { default: { http: [rpcUrl] } }
-  };
-}
-
-function resolveDefaultKdfProfile(): Argon2Profile {
-  if (
-    typeof window !== "undefined" &&
-    (window as unknown as { __QAPITUM_FAST_KDF__?: boolean }).__QAPITUM_FAST_KDF__ === true
-  ) {
-    return "test";
-  }
-  return "interactive";
+  return firstLine.slice(0, 260);
 }
 
 export function QapitumAppProvider({ children }: { children: React.ReactNode }) {
-  const { address: wagmiAddress, isConnected, chainId: wagmiChainId, connector } = useAccount();
-  const { disconnect } = useDisconnect();
+  const { address: evmAddress, isConnected: evmConnected, chainId: evmChainId, connector } =
+    useAccount();
+  const connectors = useConnectors();
+  const { connectAsync } = useConnect();
+  const { disconnectAsync } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
-  useConnectors();
-  useConnect();
 
-  const [mode, setModeState] = useState<AppEnvironmentMode>("demo");
-  const [connectModalOpen, setConnectModalOpen] = useState<boolean>(false);
-  const [deploymentTick, setDeploymentTick] = useState<number>(0);
+  const [preferredChainId, setPreferredChainIdState] = useState<SupportedQapitumChainId>(() =>
+    getDefaultPreferredChainId()
+  );
+  const [configRevision, setConfigRevision] = useState(0);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
 
-  // In-memory ONLY active PQ keypair (never persisted in plaintext)
   const [pqKeyPair, setPqKeyPair] = useState<QapitumPqKeyPair | null>(null);
-  const [storedBackups, setStoredBackups] = useState<StoredEncryptedKeyRecord[]>([]);
-  const [demoVault, setDemoVault] = useState<DemoVaultState | null>(null);
+  const [backupEnvelope, setBackupEnvelope] = useState<EncryptedRecoveryBackupV1 | null>(null);
+  const [confirmedFingerprint, setConfirmedFingerprint] = useState<string | null>(null);
 
-  // Onchain state
-  const [discoveredVaults, setDiscoveredVaults] = useState<Address[]>([]);
+  const [walletOnchainUsdgBalance, setWalletOnchainUsdgBalance] = useState<bigint>(0n);
+  const [walletNativeEthBalance, setWalletNativeEthBalance] = useState<bigint>(0n);
+  const [directStakedShares, setDirectStakedShares] = useState<bigint>(0n);
+  const [directStakedAssets, setDirectStakedAssets] = useState<bigint>(0n);
+  const [directStakeActivities, setDirectStakeActivities] = useState<OnchainVaultActivityEvent[]>(
+    []
+  );
+
+  const [discoveredVaultAddresses, setDiscoveredVaultAddresses] = useState<Address[]>([]);
   const [selectedVaultAddress, setSelectedVaultAddress] = useState<Address | null>(null);
   const [onchainVault, setOnchainVault] = useState<OnchainVaultSnapshot | null>(null);
   const [onchainActivities, setOnchainActivities] = useState<OnchainVaultActivityEvent[]>([]);
-  const [walletOnchainUsdgBalance, setWalletOnchainUsdgBalance] = useState<bigint>(0n);
-  const [walletNativeEthBalance, setWalletNativeEthBalance] = useState<bigint>(0n);
-  const [resolvedFactoryAsset, setResolvedFactoryAsset] = useState<Address | null>(null);
-  const [resolvedFactoryMorpho, setResolvedFactoryMorpho] = useState<Address | null>(null);
-  const [onchainLoading, setOnchainLoading] = useState<boolean>(false);
-  const [localKeyOnchainValid, setLocalKeyOnchainValid] = useState<boolean>(false);
-
-  const [txState, setTxState] = useState<TransactionLifecycleState>({
+  const [onchainLoading, setOnchainLoading] = useState(false);
+  const [txState, setTxState] = useState<TxStatusState>({
     status: "idle",
     label: null,
     txHash: null,
     explorerUrl: null,
     gasUsed: null,
-    errorMessage: null
+    errorMessage: null,
   });
 
-  // Live telemetry
   const [liveTelemetry, setLiveTelemetry] = useState<LiveMorphoMarketTelemetry | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState<boolean>(true);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
 
   useEffect(() => {
-    setStoredBackups(loadStoredEncryptedBackups());
-  }, []);
-
-  // Automatically switch into onchain mode when user connects a real wallet on 31337 or 46630
-  useEffect(() => {
-    if (isConnected && wagmiAddress) {
-      if (wagmiChainId === 4663) {
-        setModeState("mainnet-read-only");
-      } else {
-        setModeState((prev) => (prev === "demo" ? "onchain" : prev));
+    if (typeof window === "undefined") return;
+    const savedBackup = window.localStorage.getItem(ENCRYPTED_KEY_STORAGE_KEY);
+    if (savedBackup) {
+      try {
+        setBackupEnvelope(JSON.parse(savedBackup) as EncryptedRecoveryBackupV1);
+      } catch {
+        // ignore corrupted local entry
       }
     }
-  }, [isConnected, wagmiAddress, wagmiChainId]);
-
-  const setMode = useCallback((next: AppEnvironmentMode) => {
-    setModeState(next === "testnet" ? "onchain" : next);
+    const savedFp = window.localStorage.getItem(BACKUP_CONFIRMED_FP_KEY);
+    if (savedFp) {
+      setConfirmedFingerprint(savedFp);
+    }
+    const savedChain = Number(window.localStorage.getItem(PREFERRED_CHAIN_KEY) ?? "");
+    if (savedChain === 4663 || savedChain === 46630 || savedChain === 31337) {
+      setPreferredChainIdState(savedChain);
+    }
   }, []);
 
-  const activeChainId: 31337 | 46630 | 4663 = useMemo(() => {
-    if (mode === "mainnet-read-only" || wagmiChainId === 4663) return 4663;
-    if (wagmiChainId === 31337) return 31337;
-    if (wagmiChainId === 46630) return 46630;
-    const localCfg = getChainDeploymentConfig(31337);
-    if (localCfg.factoryAddress) return 31337;
-    return 46630;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, wagmiChainId, deploymentTick]);
+  const activeChainId: SupportedQapitumChainId = useMemo(() => {
+    if (evmChainId === 4663 || evmChainId === 46630 || evmChainId === 31337) {
+      return evmChainId;
+    }
+    return preferredChainId;
+  }, [evmChainId, preferredChainId]);
 
   const deploymentConfig = useMemo(() => {
-    const base = getChainDeploymentConfig(activeChainId);
-    return {
-      ...base,
-      assetAddress: resolvedFactoryAsset ?? base.assetAddress,
-      morphoVaultAddress: resolvedFactoryMorpho ?? base.morphoVaultAddress
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeChainId, deploymentTick, resolvedFactoryAsset, resolvedFactoryMorpho]);
+    void configRevision;
+    return getDeploymentConfig(activeChainId);
+  }, [activeChainId, configRevision]);
 
-  const publicClient = useMemo(() => {
-    const chain = resolveChainObj(activeChainId, deploymentConfig.rpcUrl);
-    return createPublicClient({
-      chain,
-      transport: http(deploymentConfig.rpcUrl)
-    });
-  }, [activeChainId, deploymentConfig.rpcUrl]);
+  const walletMatchesActiveChain = Boolean(evmConnected && evmChainId === activeChainId);
 
-  const activeKeyCodehash = useMemo<Hex | null>(() => {
+  const activeKeyCodehash: Hex | null = useMemo(() => {
     if (!pqKeyPair) return null;
     try {
       return prepareMlDsa44PkBlob(pqKeyPair.publicKey, pqKeyPair.seed).codehash;
@@ -332,25 +260,155 @@ export function QapitumAppProvider({ children }: { children: React.ReactNode }) 
     }
   }, [pqKeyPair]);
 
-  const activeBackupRecord = useMemo(() => {
-    if (activeKeyCodehash) {
-      return storedBackups.find((r) => r.pkBlobCodehash === activeKeyCodehash) ?? null;
+  const availableWallets = useMemo<ConnectedWalletOption[]>(() => {
+    const seen = new Set<string>();
+    const list: ConnectedWalletOption[] = [];
+    for (const c of connectors) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      list.push({
+        id: c.id,
+        name: c.name,
+        type: c.type,
+      });
     }
-    if (onchainVault) {
-      return storedBackups.find((r) => r.pkBlobCodehash === onchainVault.pkBlobCodehash) ?? null;
-    }
-    return null;
-  }, [activeKeyCodehash, onchainVault, storedBackups]);
+    return list;
+  }, [connectors]);
 
-  const backupEnvelope = activeBackupRecord?.envelope ?? null;
+  const switchToRobinhoodChain = useCallback(async () => {
+    setPreferredChainIdState(4663);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(PREFERRED_CHAIN_KEY, "4663");
+    }
+    if (!evmConnected) return;
+    try {
+      await switchChainAsync({ chainId: 4663 });
+    } catch (switchErr) {
+      if (connector) {
+        try {
+          const provider = (await connector.getProvider()) as EIP1193ProviderLike;
+          await provider.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: "0x1237",
+                chainName: "Robinhood Chain",
+                nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+                rpcUrls: ["https://rpc.mainnet.chain.robinhood.com"],
+                blockExplorerUrls: ["https://robinhoodchain.blockscout.com"],
+              },
+            ],
+          });
+          await provider.request({
+            method: "wallet_switchEthereumChain",
+            params: [{ chainId: "0x1237" }],
+          });
+        } catch {
+          throw switchErr;
+        }
+      } else {
+        throw switchErr;
+      }
+    }
+  }, [connector, evmConnected, switchChainAsync]);
+
+  const setPreferredChainId = useCallback(
+    async (chainId: SupportedQapitumChainId) => {
+      if (chainId === 4663) {
+        await switchToRobinhoodChain();
+        return;
+      }
+      setPreferredChainIdState(chainId);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(PREFERRED_CHAIN_KEY, String(chainId));
+      }
+      if (evmConnected && evmChainId !== chainId) {
+        try {
+          await switchChainAsync({ chainId });
+        } catch {
+          // user confirms switch when sending tx
+        }
+      }
+    },
+    [evmChainId, evmConnected, switchChainAsync, switchToRobinhoodChain]
+  );
+
+  const connectWithConnector = useCallback(
+    async (connectorId: string) => {
+      const target = connectors.find((c) => c.id === connectorId);
+      if (!target) {
+        throw new Error(`Wallet connector "${connectorId}" not found.`);
+      }
+      await connectAsync({ connector: target });
+      setConnectModalOpen(false);
+    },
+    [connectAsync, connectors]
+  );
+
+  const disconnectEvmWallet = useCallback(async () => {
+    await disconnectAsync();
+    setDiscoveredVaultAddresses([]);
+    setSelectedVaultAddress(null);
+    setOnchainVault(null);
+    setOnchainActivities([]);
+    setDirectStakedShares(0n);
+    setDirectStakedAssets(0n);
+    setDirectStakeActivities([]);
+    setWalletOnchainUsdgBalance(0n);
+    setWalletNativeEthBalance(0n);
+  }, [disconnectAsync]);
+
+  const buildPublicClient = useCallback(() => {
+    const chain = resolveViemChain(deploymentConfig.chainId);
+    return createPublicClient({
+      chain,
+      transport: http(deploymentConfig.rpcUrl, { batch: true, timeout: 12_000 }),
+    });
+  }, [deploymentConfig.chainId, deploymentConfig.rpcUrl]);
+
+  const ensureWalletOnActiveChain = useCallback(async () => {
+    if (!evmConnected || !evmAddress || !connector) {
+      throw new Error("Connect your EVM wallet first.");
+    }
+    if (evmChainId !== deploymentConfig.chainId) {
+      if (deploymentConfig.chainId === 4663) {
+        await switchToRobinhoodChain();
+      } else {
+        await switchChainAsync({ chainId: deploymentConfig.chainId });
+      }
+    }
+  }, [
+    connector,
+    deploymentConfig.chainId,
+    evmAddress,
+    evmChainId,
+    evmConnected,
+    switchChainAsync,
+    switchToRobinhoodChain,
+  ]);
+
+  const buildWalletClient = useCallback(async () => {
+    await ensureWalletOnActiveChain();
+    if (!evmAddress || !connector) {
+      throw new Error("Connect your EVM wallet first.");
+    }
+    const provider = (await connector.getProvider()) as EIP1193ProviderLike;
+    const chain = resolveViemChain(deploymentConfig.chainId);
+    return createWalletClient({
+      account: evmAddress,
+      chain,
+      transport: custom(provider),
+    });
+  }, [connector, deploymentConfig.chainId, ensureWalletOnActiveChain, evmAddress]);
 
   const refreshTelemetry = useCallback(async () => {
     setTelemetryLoading(true);
+    setTelemetryError(null);
     try {
-      const data = await fetchLiveRobinhoodMorphoTelemetry();
-      setLiveTelemetry(data);
-    } catch {
-      // Leave liveTelemetry null if offline; UI states RPC unreachable truthfully
+      const snapshot = await fetchLiveRobinhoodMorphoTelemetry();
+      setLiveTelemetry(snapshot);
+    } catch (err) {
+      setTelemetryError(err instanceof Error ? err.message : "Failed to fetch live telemetry");
     } finally {
       setTelemetryLoading(false);
     }
@@ -361,350 +419,266 @@ export function QapitumAppProvider({ children }: { children: React.ReactNode }) 
   }, [refreshTelemetry]);
 
   const refreshOnchainState = useCallback(async () => {
-    if (mode === "demo") return;
+    if (!evmAddress) {
+      setWalletOnchainUsdgBalance(0n);
+      setWalletNativeEthBalance(0n);
+      setDirectStakedShares(0n);
+      setDirectStakedAssets(0n);
+      setDirectStakeActivities([]);
+      setDiscoveredVaultAddresses([]);
+      setOnchainVault(null);
+      setOnchainActivities([]);
+      return;
+    }
+
     setOnchainLoading(true);
     try {
-      const baseCfg = getChainDeploymentConfig(activeChainId);
-      let assetAddr = baseCfg.assetAddress;
-      let morphoAddr = baseCfg.morphoVaultAddress;
+      const publicClient = buildPublicClient();
 
-      if (baseCfg.factoryAddress) {
-        try {
-          const fCfg = await QapitumVaultClient.readFactoryConfig(
-            publicClient,
-            baseCfg.factoryAddress
-          );
-          assetAddr = fCfg.asset;
-          morphoAddr = fCfg.morphoVault;
-          setResolvedFactoryAsset(fCfg.asset);
-          setResolvedFactoryMorpho(fCfg.morphoVault);
-        } catch {
-          // Factory may not be deployed on this RPC yet
-        }
-      }
-
-      if (wagmiAddress) {
-        try {
-          const ethBal = await publicClient.getBalance({ address: wagmiAddress });
-          setWalletNativeEthBalance(ethBal);
-        } catch {
-          setWalletNativeEthBalance(0n);
-        }
-
-        if (assetAddr) {
-          try {
-            const usdgBal = await publicClient.readContract({
-              address: assetAddr,
+      const ethBalPromise = publicClient.getBalance({ address: evmAddress }).catch(() => 0n);
+      const usdgBalPromise = deploymentConfig.usdgAddress
+        ? publicClient
+            .readContract({
+              address: deploymentConfig.usdgAddress,
               abi: ERC20_READ_WRITE_ABI,
               functionName: "balanceOf",
-              args: [wagmiAddress]
-            });
-            setWalletOnchainUsdgBalance(usdgBal);
-          } catch {
-            setWalletOnchainUsdgBalance(0n);
-          }
-        }
+              args: [evmAddress],
+            })
+            .catch(() => 0n)
+        : Promise.resolve(0n);
+
+      const directSharesPromise = deploymentConfig.morphoVaultAddress
+        ? publicClient
+            .readContract({
+              address: deploymentConfig.morphoVaultAddress,
+              abi: MORPHO_VAULT_V2_ABI,
+              functionName: "balanceOf",
+              args: [evmAddress],
+            })
+            .catch(() => 0n)
+        : Promise.resolve(0n);
+
+      const [ethBal, usdgBal, shares] = await Promise.all([
+        ethBalPromise,
+        usdgBalPromise,
+        directSharesPromise,
+      ]);
+
+      setWalletNativeEthBalance(ethBal);
+      setWalletOnchainUsdgBalance(usdgBal);
+      setDirectStakedShares(shares);
+
+      if (shares > 0n && deploymentConfig.morphoVaultAddress) {
+        const stakedAssets = await publicClient
+          .readContract({
+            address: deploymentConfig.morphoVaultAddress,
+            abi: MORPHO_VAULT_V2_ABI,
+            functionName: "convertToAssets",
+            args: [shares],
+          })
+          .catch(() => 0n);
+        setDirectStakedAssets(stakedAssets);
       } else {
-        setWalletNativeEthBalance(0n);
-        setWalletOnchainUsdgBalance(0n);
+        setDirectStakedAssets(0n);
       }
 
-      let targetVault = selectedVaultAddress;
-      if (wagmiAddress && baseCfg.factoryAddress) {
+      if (deploymentConfig.morphoVaultAddress) {
         try {
-          const vaults = await QapitumVaultClient.discoverVaultsByOwner(
-            publicClient,
-            baseCfg.factoryAddress,
-            wagmiAddress
-          );
-          setDiscoveredVaults(vaults);
-          if (!targetVault && vaults.length > 0) {
-            targetVault = vaults[vaults.length - 1]!;
-            setSelectedVaultAddress(targetVault);
+          const headBlock = await publicClient.getBlockNumber();
+          const fromBlock = headBlock > 40_000n ? headBlock - 40_000n : 0n;
+          const [stakeLogs, unstakeLogs] = await Promise.all([
+            publicClient.getLogs({
+              address: deploymentConfig.morphoVaultAddress,
+              event: parseAbiItem(
+                "event Deposit(address indexed sender, address indexed owner, uint256 assets, uint256 shares)"
+              ),
+              args: { owner: evmAddress },
+              fromBlock,
+              toBlock: "latest",
+            }),
+            publicClient.getLogs({
+              address: deploymentConfig.morphoVaultAddress,
+              event: parseAbiItem(
+                "event Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)"
+              ),
+              args: { owner: evmAddress },
+              fromBlock,
+              toBlock: "latest",
+            }),
+          ]);
+
+          const parsedDirect: OnchainVaultActivityEvent[] = [];
+          for (const log of stakeLogs) {
+            if (!log.transactionHash || log.blockNumber === null) continue;
+            parsedDirect.push({
+              id: `${log.transactionHash}-${log.logIndex ?? 0}`,
+              blockNumber: log.blockNumber,
+              txHash: log.transactionHash,
+              type: "deposited",
+              summary: `Staked USDG into Steakhouse USDG (${Number(formatUnits(log.args.shares ?? 0n, 18)).toFixed(4)} steakUSDG shares minted)`,
+              assetsUsdg: Number(formatUnits(log.args.assets ?? 0n, 6)).toFixed(2),
+              submitter: log.args.sender,
+            });
           }
+          for (const log of unstakeLogs) {
+            if (!log.transactionHash || log.blockNumber === null) continue;
+            parsedDirect.push({
+              id: `${log.transactionHash}-${log.logIndex ?? 0}`,
+              blockNumber: log.blockNumber,
+              txHash: log.transactionHash,
+              type: "withdrawn",
+              summary: `Withdrew USDG from Steakhouse USDG to ${(log.args.receiver ?? evmAddress).slice(0, 8)}...`,
+              assetsUsdg: Number(formatUnits(log.args.assets ?? 0n, 6)).toFixed(2),
+              recipient: log.args.receiver,
+              submitter: log.args.sender,
+            });
+          }
+          parsedDirect.sort((a, b) => Number(b.blockNumber - a.blockNumber));
+          setDirectStakeActivities(parsedDirect);
         } catch {
-          setDiscoveredVaults([]);
+          // RPC log range limit fallback
         }
-      } else if (!wagmiAddress) {
-        setDiscoveredVaults([]);
       }
 
-      if (targetVault) {
-        try {
-          const snap = await QapitumVaultClient.readVaultOnchain(publicClient, targetVault);
-          setOnchainVault(snap);
-          const events = await QapitumVaultClient.fetchVaultEventHistory(publicClient, targetVault);
-          setOnchainActivities(events);
-
-          if (pqKeyPair) {
-            const check = await QapitumVaultClient.verifyLocalKeyMatchesVault({
-              publicKey: pqKeyPair.publicKey,
-              seed: pqKeyPair.seed,
-              snapshot: snap,
-              publicClient
-            });
-            setLocalKeyOnchainValid(check.matchesVault);
-          } else {
-            setLocalKeyOnchainValid(false);
-          }
-        } catch {
-          setOnchainVault(null);
-          setOnchainActivities([]);
-          setLocalKeyOnchainValid(false);
-        }
-      } else {
+      if (!deploymentConfig.factoryAddress) {
+        setDiscoveredVaultAddresses([]);
         setOnchainVault(null);
         setOnchainActivities([]);
-        setLocalKeyOnchainValid(false);
+        return;
       }
+
+      const vaults = await QapitumVaultClient.discoverVaultsByOwner(
+        publicClient,
+        deploymentConfig.factoryAddress,
+        evmAddress
+      );
+      setDiscoveredVaultAddresses(vaults);
+
+      const activeVault =
+        selectedVaultAddress &&
+        vaults.some((v) => v.toLowerCase() === selectedVaultAddress.toLowerCase())
+          ? selectedVaultAddress
+          : vaults[vaults.length - 1] ?? null;
+
+      setSelectedVaultAddress(activeVault);
+
+      if (!activeVault) {
+        setOnchainVault(null);
+        setOnchainActivities([]);
+        return;
+      }
+
+      const [snapshot, events] = await Promise.all([
+        QapitumVaultClient.readVaultOnchain(publicClient, activeVault),
+        QapitumVaultClient.fetchVaultEventHistory(publicClient, activeVault),
+      ]);
+      setOnchainVault(snapshot);
+      setOnchainActivities(events);
+    } catch {
+      // RPC temporarily unreachable
     } finally {
       setOnchainLoading(false);
     }
-  }, [activeChainId, mode, pqKeyPair, publicClient, selectedVaultAddress, wagmiAddress]);
+  }, [
+    buildPublicClient,
+    deploymentConfig.factoryAddress,
+    deploymentConfig.morphoVaultAddress,
+    deploymentConfig.usdgAddress,
+    evmAddress,
+    selectedVaultAddress,
+  ]);
 
   useEffect(() => {
     void refreshOnchainState();
   }, [refreshOnchainState]);
 
-  const getConnectedWalletClient = useCallback(async () => {
-    if (!isConnected || !wagmiAddress || !connector) {
-      throw new Error("Connect an EVM wallet first.");
-    }
-    if (wagmiChainId !== activeChainId) {
-      throw new Error(
-        `Switch your wallet network to ${deploymentConfig.chainName} (Chain ID ${activeChainId}) before submitting a transaction.`
-      );
-    }
-    const provider = (await connector.getProvider()) as {
-      request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-    };
-    const chain = resolveChainObj(activeChainId, deploymentConfig.rpcUrl);
-    return createWalletClient({
-      account: wagmiAddress,
-      chain,
-      transport: custom(provider)
-    });
-  }, [
-    activeChainId,
-    connector,
-    deploymentConfig.chainName,
-    deploymentConfig.rpcUrl,
-    isConnected,
-    wagmiAddress,
-    wagmiChainId
-  ]);
-
-  const switchOrAddNetwork = useCallback(
-    async (targetChainId: 31337 | 46630 | 4663) => {
-      try {
-        await switchChainAsync({ chainId: targetChainId });
-      } catch (err: unknown) {
-        const code = (err as { code?: number })?.code;
-        if ((code === 4902 || String(err).includes("4902")) && connector) {
-          const provider = (await connector.getProvider()) as {
-            request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-          };
-          await provider.request({
-            method: "wallet_addEthereumChain",
-            params: [getAddEthereumChainParameter(targetChainId)]
-          });
-          await switchChainAsync({ chainId: targetChainId });
-          return;
-        }
-        throw err;
-      }
-    },
-    [connector, switchChainAsync]
-  );
-
-  const disconnectWallet = useCallback(() => {
-    disconnect();
-    setSelectedVaultAddress(null);
-    setOnchainVault(null);
-    setDiscoveredVaults([]);
-  }, [disconnect]);
-
-  const updateRuntimeDeployment = useCallback((override: RuntimeDeploymentOverride) => {
-    saveDeploymentOverride(override);
-    setResolvedFactoryAsset(null);
-    setResolvedFactoryMorpho(null);
-    setDeploymentTick((t) => t + 1);
-  }, []);
-
-  const resetRuntimeDeployment = useCallback((chainId: 31337 | 46630) => {
-    clearDeploymentOverride(chainId);
-    setResolvedFactoryAsset(null);
-    setResolvedFactoryMorpho(null);
-    setDeploymentTick((t) => t + 1);
-  }, []);
-
-  const inspectManualVaultAddress = useCallback(
-    async (vaultInput: string) => {
-      const trimmed = vaultInput.trim();
-      if (!/^0x[0-9a-fA-F]{40}$/.test(trimmed)) {
-        throw new Error("Enter a valid 20-byte EVM vault address (0x...).");
-      }
-      const addr = trimmed as Address;
-      const snap = await QapitumVaultClient.readVaultOnchain(publicClient, addr);
-      setSelectedVaultAddress(addr);
-      setOnchainVault(snap);
-      const events = await QapitumVaultClient.fetchVaultEventHistory(publicClient, addr);
-      setOnchainActivities(events);
-      if (pqKeyPair) {
-        const check = await QapitumVaultClient.verifyLocalKeyMatchesVault({
-          publicKey: pqKeyPair.publicKey,
-          seed: pqKeyPair.seed,
-          snapshot: snap,
-          publicClient
-        });
-        setLocalKeyOnchainValid(check.matchesVault);
-      } else {
-        setLocalKeyOnchainValid(false);
-      }
-    },
-    [pqKeyPair, publicClient]
-  );
-
-  const connectedOwnerAddress: Address = wagmiAddress ?? DEFAULT_DEMO_OWNER;
+  const backupConfirmed = useMemo(() => {
+    if (!pqKeyPair || !confirmedFingerprint) return false;
+    return pqKeyPair.fingerprint.toLowerCase() === confirmedFingerprint.toLowerCase();
+  }, [confirmedFingerprint, pqKeyPair]);
 
   const generateFreshVaultIdentity = useCallback(() => {
-    const kp = generatePqKeyPair("ML-DSA-44");
-    const vault = DeterministicDemoVaultEngine.createInitialVault({
-      ownerAddress: connectedOwnerAddress,
-      publicKey: kp.publicKey,
-      seed: kp.seed
-    });
-    setPqKeyPair(kp);
-    setDemoVault(vault);
-  }, [connectedOwnerAddress]);
+    const generated = generatePqKeyPair("ML-DSA-44");
+    setPqKeyPair(generated);
+  }, []);
 
   const lockActivePqKey = useCallback(() => {
-    if (pqKeyPair) {
-      zeroizeBytes(pqKeyPair.secretKey);
-      zeroizeBytes(pqKeyPair.seed);
-      setPqKeyPair(null);
-      setLocalKeyOnchainValid(false);
-    }
-  }, [pqKeyPair]);
-
-  const upsertBackupRecord = useCallback((nextRecord: StoredEncryptedKeyRecord) => {
-    setStoredBackups((prev) => {
-      const filtered = prev.filter((r) => r.pkBlobCodehash !== nextRecord.pkBlobCodehash);
-      const updated = [nextRecord, ...filtered];
-      persistStoredEncryptedBackups(updated);
-      return updated;
+    setPqKeyPair((prev) => {
+      if (prev) {
+        zeroizeBytes(prev.secretKey);
+        zeroizeBytes(prev.seed);
+      }
+      return null;
     });
   }, []);
 
   const exportEncryptedKeyBackup = useCallback(
-    async (
-      passphrase: string,
-      profile?: Argon2Profile
-    ): Promise<EncryptedRecoveryBackupV1> => {
+    async (passphrase: string): Promise<EncryptedRecoveryBackupV1> => {
       if (!pqKeyPair) {
-        throw new Error("Generate or unlock a post-quantum ML-DSA-44 keypair first.");
+        throw new Error("Generate or unlock your ML-DSA-44 keypair before sealing a backup.");
       }
-      const kdfProfile = profile ?? resolveDefaultKdfProfile();
-      const env = await createEncryptedBackup(pqKeyPair, passphrase, kdfProfile);
-      const prepared = prepareMlDsa44PkBlob(pqKeyPair.publicKey, pqKeyPair.seed);
-      const existing = storedBackups.find((r) => r.pkBlobCodehash === prepared.codehash);
-
-      upsertBackupRecord({
-        fingerprint: pqKeyPair.fingerprint,
-        pkBlobCodehash: prepared.codehash,
-        envelope: env,
-        createdAt: new Date().toISOString(),
-        restoreVerifiedAt: existing?.restoreVerifiedAt ?? null,
-        associatedVaults: existing?.associatedVaults ?? []
-      });
-      return env;
+      const envelope = await createEncryptedBackup(pqKeyPair, passphrase, "interactive");
+      setBackupEnvelope(envelope);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(ENCRYPTED_KEY_STORAGE_KEY, JSON.stringify(envelope, null, 2));
+      }
+      return envelope;
     },
-    [pqKeyPair, storedBackups, upsertBackupRecord]
+    [pqKeyPair]
   );
 
   const verifyBackupRestoreCheck = useCallback(
-    async (passphrase: string, envelopeOverride?: EncryptedRecoveryBackupV1) => {
-      const targetEnv = envelopeOverride ?? backupEnvelope;
-      if (!targetEnv) {
-        throw new Error("Create an encrypted recovery backup first.");
+    async (passphrase: string): Promise<boolean> => {
+      if (!backupEnvelope) {
+        throw new Error("Seal an encrypted backup first before verifying passphrase decryption.");
       }
-      const restored = await restoreEncryptedBackup(targetEnv, passphrase);
-      const prepared = prepareMlDsa44PkBlob(restored.publicKey, restored.seed);
-
-      if (onchainVault && onchainVault.pkBlobCodehash !== prepared.codehash) {
-        zeroizeBytes(restored.secretKey);
-        zeroizeBytes(restored.seed);
-        throw new Error(
-          `Backup key codehash (${prepared.codehash.slice(0, 12)}...) does not match selected vault (${onchainVault.pkBlobCodehash.slice(0, 12)}...).`
-        );
+      const restored = await restoreEncryptedBackup(backupEnvelope, passphrase);
+      if (pqKeyPair && restored.fingerprint.toLowerCase() !== pqKeyPair.fingerprint.toLowerCase()) {
+        throw new Error("Decrypted backup fingerprint does not match active in-memory key.");
       }
-
-      const existing = storedBackups.find((r) => r.pkBlobCodehash === prepared.codehash);
-      upsertBackupRecord({
-        fingerprint: restored.fingerprint,
-        pkBlobCodehash: prepared.codehash,
-        envelope: targetEnv,
-        createdAt: existing?.createdAt ?? new Date().toISOString(),
-        restoreVerifiedAt: new Date().toISOString(),
-        associatedVaults:
-          selectedVaultAddress && !existing?.associatedVaults.includes(selectedVaultAddress)
-            ? [...(existing?.associatedVaults ?? []), selectedVaultAddress]
-            : (existing?.associatedVaults ?? [])
-      });
-
       setPqKeyPair(restored);
-      setDemoVault((prev) =>
-        prev ??
-        DeterministicDemoVaultEngine.createInitialVault({
-          ownerAddress: connectedOwnerAddress,
-          publicKey: restored.publicKey,
-          seed: restored.seed
-        })
-      );
-
-      if (selectedVaultAddress && onchainVault && mode !== "demo") {
-        const check = await QapitumVaultClient.verifyLocalKeyMatchesVault({
-          publicKey: restored.publicKey,
-          seed: restored.seed,
-          snapshot: onchainVault,
-          publicClient
-        });
-        setLocalKeyOnchainValid(check.matchesVault);
+      setConfirmedFingerprint(restored.fingerprint);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(BACKUP_CONFIRMED_FP_KEY, restored.fingerprint);
       }
+      return true;
     },
-    [
-      backupEnvelope,
-      connectedOwnerAddress,
-      mode,
-      onchainVault,
-      publicClient,
-      selectedVaultAddress,
-      storedBackups,
-      upsertBackupRecord
-    ]
+    [backupEnvelope, pqKeyPair]
   );
 
   const unlockStoredBackup = useCallback(
-    async (pkBlobCodehashOrFingerprint: Hex, passphrase: string) => {
-      const record = storedBackups.find(
-        (r) =>
-          r.pkBlobCodehash === pkBlobCodehashOrFingerprint ||
-          r.fingerprint === pkBlobCodehashOrFingerprint
-      );
-      if (!record) {
-        throw new Error("No matching encrypted backup found in local browser storage.");
+    async (passphrase: string) => {
+      if (!backupEnvelope) {
+        throw new Error("No encrypted key backup found in browser storage.");
       }
-      await verifyBackupRestoreCheck(passphrase, record.envelope);
+      await verifyBackupRestoreCheck(passphrase);
     },
-    [storedBackups, verifyBackupRestoreCheck]
+    [backupEnvelope, verifyBackupRestoreCheck]
   );
 
   const importEncryptedKeyBackup = useCallback(
-    async (envelope: EncryptedRecoveryBackupV1, passphrase: string) => {
-      await verifyBackupRestoreCheck(passphrase, envelope);
+    async (backup: EncryptedRecoveryBackupV1, passphrase: string) => {
+      const restored = await restoreEncryptedBackup(backup, passphrase);
+      setPqKeyPair(restored);
+      setBackupEnvelope(backup);
+      setConfirmedFingerprint(restored.fingerprint);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(ENCRYPTED_KEY_STORAGE_KEY, JSON.stringify(backup, null, 2));
+        window.localStorage.setItem(BACKUP_CONFIRMED_FP_KEY, restored.fingerprint);
+      }
     },
-    [verifyBackupRestoreCheck]
+    []
   );
+
+  const clearStoredEncryptedBackup = useCallback(() => {
+    lockActivePqKey();
+    setBackupEnvelope(null);
+    setConfirmedFingerprint(null);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(ENCRYPTED_KEY_STORAGE_KEY);
+      window.localStorage.removeItem(BACKUP_CONFIRMED_FP_KEY);
+    }
+  }, [lockActivePqKey]);
 
   const clearTxState = useCallback(() => {
     setTxState({
@@ -713,750 +687,679 @@ export function QapitumAppProvider({ children }: { children: React.ReactNode }) 
       txHash: null,
       explorerUrl: null,
       gasUsed: null,
-      errorMessage: null
+      errorMessage: null,
     });
   }, []);
 
+  const stakeDirectUsdg = useCallback(
+    async (amountUsdg: number): Promise<Hex> => {
+      if (!evmAddress) {
+        throw new Error("Connect your EVM wallet first.");
+      }
+      if (!deploymentConfig.usdgAddress || !deploymentConfig.morphoVaultAddress) {
+        throw new Error("USDG and Steakhouse USDG contracts are not configured on this network.");
+      }
+      if (!Number.isFinite(amountUsdg) || amountUsdg <= 0) {
+        throw new Error("Enter a positive USDG amount to stake.");
+      }
+
+      const rawAssets = parseUnits(amountUsdg.toFixed(6), 6);
+      if (walletOnchainUsdgBalance < rawAssets) {
+        throw new Error(
+          `Insufficient wallet USDG balance (${Number(formatUnits(walletOnchainUsdgBalance, 6)).toFixed(2)} USDG available).`
+        );
+      }
+
+      try {
+        const publicClient = buildPublicClient();
+        const walletClient = await buildWalletClient();
+        let totalGas = 0n;
+
+        const currentAllowance = await publicClient.readContract({
+          address: deploymentConfig.usdgAddress,
+          abi: ERC20_READ_WRITE_ABI,
+          functionName: "allowance",
+          args: [evmAddress, deploymentConfig.morphoVaultAddress],
+        });
+
+        if (currentAllowance < rawAssets) {
+          setTxState({
+            status: "awaiting_wallet",
+            label: "Step 1/2: Confirm exact USDG staking allowance in wallet...",
+            txHash: null,
+            explorerUrl: null,
+            gasUsed: null,
+            errorMessage: null,
+          });
+          const approveHash = await walletClient.writeContract({
+            address: deploymentConfig.usdgAddress,
+            abi: ERC20_READ_WRITE_ABI,
+            functionName: "approve",
+            args: [deploymentConfig.morphoVaultAddress, rawAssets],
+            account: evmAddress,
+            chain: walletClient.chain,
+          });
+          setTxState({
+            status: "submitted",
+            label: "Step 1/2: Confirming exact USDG allowance on Robinhood Chain...",
+            txHash: approveHash,
+            explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, approveHash),
+            gasUsed: null,
+            errorMessage: null,
+          });
+          const approveReceipt = await publicClient.waitForTransactionReceipt({
+            hash: approveHash,
+          });
+          totalGas += approveReceipt.gasUsed;
+        }
+
+        setTxState({
+          status: "awaiting_wallet",
+          label: "Step 2/2: Confirm USDG staking deposit into Steakhouse USDG...",
+          txHash: null,
+          explorerUrl: null,
+          gasUsed: null,
+          errorMessage: null,
+        });
+        const depositHash = await walletClient.writeContract({
+          address: deploymentConfig.morphoVaultAddress,
+          abi: MORPHO_VAULT_V2_ABI,
+          functionName: "deposit",
+          args: [rawAssets, evmAddress],
+          account: evmAddress,
+          chain: walletClient.chain,
+        });
+        setTxState({
+          status: "submitted",
+          label: "Step 2/2: Minting yield-bearing steakUSDG shares on Robinhood Chain...",
+          txHash: depositHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, depositHash),
+          gasUsed: null,
+          errorMessage: null,
+        });
+        const receipt = await publicClient.waitForTransactionReceipt({ hash: depositHash });
+        totalGas += receipt.gasUsed;
+
+        setDirectStakeActivities((prev) => [
+          {
+            id: `${depositHash}-local`,
+            blockNumber: receipt.blockNumber,
+            txHash: depositHash,
+            type: "deposited",
+            summary: `Staked ${amountUsdg.toFixed(2)} USDG into Steakhouse USDG ERC-4626 Vault`,
+            assetsUsdg: amountUsdg.toFixed(2),
+            submitter: evmAddress,
+          },
+          ...prev.filter((e) => e.txHash !== depositHash),
+        ]);
+
+        setTxState({
+          status: "confirmed",
+          label: `Staked ${amountUsdg.toFixed(2)} USDG into Steakhouse USDG on Robinhood Chain`,
+          txHash: depositHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, depositHash),
+          gasUsed: totalGas,
+          errorMessage: null,
+        });
+
+        await Promise.all([refreshOnchainState(), refreshTelemetry()]);
+        return depositHash;
+      } catch (err) {
+        const message = cleanWalletError(err);
+        setTxState((prev) => ({
+          status: "error",
+          label: prev.label,
+          txHash: prev.txHash,
+          explorerUrl: prev.explorerUrl,
+          gasUsed: null,
+          errorMessage: message,
+        }));
+        throw err;
+      }
+    },
+    [
+      buildPublicClient,
+      buildWalletClient,
+      deploymentConfig.chainId,
+      deploymentConfig.morphoVaultAddress,
+      deploymentConfig.usdgAddress,
+      evmAddress,
+      refreshOnchainState,
+      refreshTelemetry,
+      walletOnchainUsdgBalance,
+    ]
+  );
+
+  const unstakeDirectUsdg = useCallback(
+    async (params: {
+      amountUsdg: number;
+      recipient: Address;
+      redeemAll?: boolean;
+    }): Promise<Hex> => {
+      if (!evmAddress) {
+        throw new Error("Connect your EVM wallet first.");
+      }
+      if (!deploymentConfig.morphoVaultAddress) {
+        throw new Error("Steakhouse USDG vault contract is not configured on this network.");
+      }
+      if (directStakedShares <= 0n || directStakedAssets <= 0n) {
+        throw new Error("No active Steakhouse USDG stake found for this wallet.");
+      }
+
+      const rawAssets = parseUnits(params.amountUsdg.toFixed(6), 6);
+      const isFullRedeem =
+        Boolean(params.redeemAll) ||
+        rawAssets >= (directStakedAssets > 2n ? directStakedAssets - 2n : directStakedAssets);
+
+      try {
+        const publicClient = buildPublicClient();
+        const walletClient = await buildWalletClient();
+
+        setTxState({
+          status: "awaiting_wallet",
+          label: "Confirm USDG withdrawal from Steakhouse USDG in your wallet...",
+          txHash: null,
+          explorerUrl: null,
+          gasUsed: null,
+          errorMessage: null,
+        });
+
+        const withdrawHash = isFullRedeem
+          ? await walletClient.writeContract({
+              address: deploymentConfig.morphoVaultAddress,
+              abi: MORPHO_VAULT_V2_ABI,
+              functionName: "redeem",
+              args: [directStakedShares, params.recipient, evmAddress],
+              account: evmAddress,
+              chain: walletClient.chain,
+            })
+          : await walletClient.writeContract({
+              address: deploymentConfig.morphoVaultAddress,
+              abi: MORPHO_VAULT_V2_ABI,
+              functionName: "withdraw",
+              args: [rawAssets, params.recipient, evmAddress],
+              account: evmAddress,
+              chain: walletClient.chain,
+            });
+
+        setTxState({
+          status: "submitted",
+          label: "Redeeming steakUSDG shares and transferring USDG on Robinhood Chain...",
+          txHash: withdrawHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, withdrawHash),
+          gasUsed: null,
+          errorMessage: null,
+        });
+        const receipt = await publicClient.waitForTransactionReceipt({ hash: withdrawHash });
+
+        setDirectStakeActivities((prev) => [
+          {
+            id: `${withdrawHash}-local`,
+            blockNumber: receipt.blockNumber,
+            txHash: withdrawHash,
+            type: "withdrawn",
+            summary: `Withdrew ${params.amountUsdg.toFixed(2)} USDG from Steakhouse USDG to ${params.recipient.slice(0, 8)}...`,
+            assetsUsdg: params.amountUsdg.toFixed(2),
+            recipient: params.recipient,
+            submitter: evmAddress,
+          },
+          ...prev.filter((e) => e.txHash !== withdrawHash),
+        ]);
+
+        setTxState({
+          status: "confirmed",
+          label: `Withdrew ${params.amountUsdg.toFixed(2)} USDG to ${params.recipient.slice(0, 8)}...`,
+          txHash: withdrawHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, withdrawHash),
+          gasUsed: receipt.gasUsed,
+          errorMessage: null,
+        });
+
+        await Promise.all([refreshOnchainState(), refreshTelemetry()]);
+        return withdrawHash;
+      } catch (err) {
+        const message = cleanWalletError(err);
+        setTxState((prev) => ({
+          status: "error",
+          label: prev.label,
+          txHash: prev.txHash,
+          explorerUrl: prev.explorerUrl,
+          gasUsed: null,
+          errorMessage: message,
+        }));
+        throw err;
+      }
+    },
+    [
+      buildPublicClient,
+      buildWalletClient,
+      deploymentConfig.chainId,
+      deploymentConfig.morphoVaultAddress,
+      directStakedAssets,
+      directStakedShares,
+      evmAddress,
+      refreshOnchainState,
+      refreshTelemetry,
+    ]
+  );
+
   const deployOnchainVault = useCallback(async (): Promise<Address> => {
-    QapitumVaultClient.assertWritePermitted(activeChainId);
-    if (!deploymentConfig.releaseGates.financialWritesPermitted || !deploymentConfig.factoryAddress) {
-      throw new Error(
-        deploymentConfig.releaseGates.reasonIfBlocked ??
-          "QapitumVaultFactory is not configured for this network."
-      );
+    if (!evmAddress) {
+      throw new Error("Connect your EVM wallet before creating a vault.");
     }
     if (!pqKeyPair) {
-      throw new Error("Activate or unlock your ML-DSA-44 signing key before deploying a vault.");
+      throw new Error("Generate or unlock your ML-DSA-44 keypair before creating a vault.");
+    }
+    if (!backupConfirmed) {
+      throw new Error(
+        "Complete and verify your encrypted ML-DSA-44 key backup before binding an onchain vault."
+      );
+    }
+    if (!deploymentConfig.factoryAddress) {
+      throw new Error(
+        "QapitumVaultFactory is not configured on this network yet. Use Direct Steakhouse USDG Staking on /app/deposit or enter the factory address."
+      );
     }
 
-    const walletClient = await getConnectedWalletClient();
-    const owner = walletClient.account.address;
-    const prepared = prepareMlDsa44PkBlob(pqKeyPair.publicKey, pqKeyPair.seed);
-
     try {
+      const publicClient = buildPublicClient();
+      const walletClient = await buildWalletClient();
+      const preparedBlob = prepareMlDsa44PkBlob(pqKeyPair.publicKey, pqKeyPair.seed);
+
       setTxState({
         status: "awaiting_wallet",
-        label: "Step 1/2: Confirm 20,545 B pkBlob deployment in wallet",
+        label: "Step 1/2: Confirm 20,545-byte NTT pkBlob deployment in wallet...",
         txHash: null,
         explorerUrl: null,
         gasUsed: null,
-        errorMessage: null
+        errorMessage: null,
       });
 
-      const blobHash = await walletClient.writeContract({
-        address: deploymentConfig.factoryAddress,
-        abi: QAPITUM_VAULT_FACTORY_ABI,
-        functionName: "deployPkBlob",
-        args: [prepared.blobHex]
-      });
-
-      setTxState({
-        status: "submitted",
-        label: "Step 1/2: Deploying ML-DSA-44 pkBlob data contract...",
-        txHash: blobHash,
-        explorerUrl: buildExplorerTxUrl(activeChainId, blobHash),
-        gasUsed: null,
-        errorMessage: null
-      });
-
-      const blobReceipt = await publicClient.waitForTransactionReceipt({ hash: blobHash });
-      if (blobReceipt.status !== "success") {
-        throw new Error("pkBlob deployment transaction reverted.");
-      }
-
-      const pkBlobAddress = ("0x" + blobReceipt.logs[0]!.topics[2]!.slice(26)) as Address;
-      const onchainBlobCode = await publicClient.getBytecode({ address: pkBlobAddress });
-      if (!onchainBlobCode || keccak256(onchainBlobCode) !== prepared.codehash) {
-        throw new Error("Deployed pkBlob bytecode hash mismatch.");
-      }
-
-      const fCfg = await QapitumVaultClient.readFactoryConfig(
+      const pkRes = await QapitumVaultClient.deployPkBlob({
         publicClient,
-        deploymentConfig.factoryAddress
-      );
-      const userSalt = keccak256(stringToHex(`qapitum-v1:${owner}:${pqKeyPair.fingerprint}`));
-      const [predictedVault] = await publicClient.readContract({
-        address: deploymentConfig.factoryAddress,
-        abi: QAPITUM_VAULT_FACTORY_ABI,
-        functionName: "predictVaultAddress",
-        args: [owner, pkBlobAddress, prepared.codehash, userSalt]
-      });
-
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
-      const enrollSig = QapitumVaultClient.signEnrollment({
-        chainId: BigInt(activeChainId),
-        predictedVault,
-        strategyAddress: fCfg.morphoVault,
-        protocolFeeBps: fCfg.defaultFeeBps,
+        walletClient,
         factoryAddress: deploymentConfig.factoryAddress,
-        pkBlobCodehash: prepared.codehash,
-        owner,
-        deadline,
-        secretKey: pqKeyPair.secretKey
+        preparedBlob,
       });
 
       setTxState({
         status: "awaiting_wallet",
-        label: "Step 2/2: Confirm CREATE2 personal vault enrollment in wallet",
-        txHash: blobHash,
-        explorerUrl: buildExplorerTxUrl(activeChainId, blobHash),
-        gasUsed: blobReceipt.gasUsed,
-        errorMessage: null
+        label:
+          "Step 2/2: Signing ML-DSA-44 vault enrollment locally and deploying CREATE2 QapitumVault...",
+        txHash: pkRes.txHash,
+        explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, pkRes.txHash),
+        gasUsed: pkRes.gasUsed,
+        errorMessage: null,
       });
 
-      const createHash = await walletClient.writeContract({
-        address: deploymentConfig.factoryAddress,
-        abi: QAPITUM_VAULT_FACTORY_ABI,
-        functionName: "createVault",
-        args: [
-          owner,
-          pkBlobAddress,
-          prepared.codehash,
-          userSalt,
-          deadline,
-          enrollSig.signatureHex
-        ]
+      const userSalt = keccak256(
+        stringToHex(`qapitum-vault-v1:${evmAddress.toLowerCase()}:${pqKeyPair.fingerprint}`)
+      );
+      const vaultRes = await QapitumVaultClient.createVault({
+        publicClient,
+        walletClient,
+        factoryAddress: deploymentConfig.factoryAddress,
+        owner: evmAddress,
+        pkBlobAddress: pkRes.pkBlobAddress,
+        pkBlobCodehash: pkRes.codehash,
+        userSalt,
+        secretKey: pqKeyPair.secretKey,
       });
 
-      setTxState({
-        status: "submitted",
-        label: "Step 2/2: Verifying ML-DSA-44 enrollment & deploying personal vault...",
-        txHash: createHash,
-        explorerUrl: buildExplorerTxUrl(activeChainId, createHash),
-        gasUsed: null,
-        errorMessage: null
-      });
-
-      const createReceipt = await publicClient.waitForTransactionReceipt({ hash: createHash });
-      if (createReceipt.status !== "success") {
-        throw new Error("Vault creation transaction reverted.");
-      }
-
-      // Associate vault with stored encrypted backup if already created
-      const existingRec = storedBackups.find((r) => r.pkBlobCodehash === prepared.codehash);
-      if (existingRec && !existingRec.associatedVaults.includes(predictedVault)) {
-        upsertBackupRecord({
-          ...existingRec,
-          associatedVaults: [...existingRec.associatedVaults, predictedVault]
-        });
-      }
-
-      setSelectedVaultAddress(predictedVault);
+      setSelectedVaultAddress(vaultRes.vaultAddress);
       setTxState({
         status: "confirmed",
-        label: `Personal vault deployed at ${predictedVault.slice(0, 10)}...`,
-        txHash: createHash,
-        explorerUrl: buildExplorerTxUrl(activeChainId, createHash),
-        gasUsed: blobReceipt.gasUsed + createReceipt.gasUsed,
-        errorMessage: null
+        label: `Personal QapitumVault deployed at ${vaultRes.vaultAddress.slice(0, 10)}...`,
+        txHash: vaultRes.txHash,
+        explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, vaultRes.txHash),
+        gasUsed: pkRes.gasUsed + vaultRes.gasUsed,
+        errorMessage: null,
       });
 
       await refreshOnchainState();
-      return predictedVault;
+      return vaultRes.vaultAddress;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Vault deployment failed";
+      const message = cleanWalletError(err);
       setTxState((prev) => ({
-        ...prev,
         status: "error",
-        errorMessage: msg
+        label: prev.label,
+        txHash: prev.txHash,
+        explorerUrl: prev.explorerUrl,
+        gasUsed: null,
+        errorMessage: message,
       }));
       throw err;
     }
   }, [
-    activeChainId,
+    backupConfirmed,
+    buildPublicClient,
+    buildWalletClient,
+    deploymentConfig.chainId,
     deploymentConfig.factoryAddress,
-    deploymentConfig.releaseGates.financialWritesPermitted,
-    deploymentConfig.releaseGates.reasonIfBlocked,
-    getConnectedWalletClient,
+    evmAddress,
     pqKeyPair,
-    publicClient,
     refreshOnchainState,
-    storedBackups,
-    upsertBackupRecord
   ]);
-
-  const mintTestnetUsdgOnchain = useCallback(
-    async (amountUsdg: number): Promise<Hex> => {
-      QapitumVaultClient.assertWritePermitted(activeChainId);
-      if (!deploymentConfig.assetAddress) {
-        throw new Error("USDG token address is not configured on this network.");
-      }
-      const walletClient = await getConnectedWalletClient();
-      const rawAmount = parseUnits(amountUsdg.toString(), 6);
-
-      try {
-        setTxState({
-          status: "awaiting_wallet",
-          label: `Confirm minting ${amountUsdg.toLocaleString()} test USDG`,
-          txHash: null,
-          explorerUrl: null,
-          gasUsed: null,
-          errorMessage: null
-        });
-
-        const hash = await walletClient.writeContract({
-          address: deploymentConfig.assetAddress,
-          abi: TESTNET_USDG_ABI,
-          functionName: "mint",
-          args: [walletClient.account.address, rawAmount]
-        });
-
-        setTxState({
-          status: "submitted",
-          label: "Minting test USDG...",
-          txHash: hash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, hash),
-          gasUsed: null,
-          errorMessage: null
-        });
-
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== "success") {
-          throw new Error("Test USDG mint reverted.");
-        }
-
-        setTxState({
-          status: "confirmed",
-          label: `Minted ${amountUsdg.toLocaleString()} test USDG`,
-          txHash: hash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, hash),
-          gasUsed: receipt.gasUsed,
-          errorMessage: null
-        });
-
-        await refreshOnchainState();
-        return hash;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Faucet mint failed";
-        setTxState((prev) => ({ ...prev, status: "error", errorMessage: msg }));
-        throw err;
-      }
-    },
-    [activeChainId, deploymentConfig.assetAddress, getConnectedWalletClient, publicClient, refreshOnchainState]
-  );
 
   const depositOnchainUsdg = useCallback(
     async (amountUsdg: number): Promise<Hex> => {
-      QapitumVaultClient.assertWritePermitted(activeChainId);
-      if (!onchainVault) {
-        throw new Error("Deploy or select your personal QapitumVault first.");
+      if (!evmAddress || !onchainVault) {
+        throw new Error("Deploy or select an onchain QapitumVault before depositing.");
       }
-      const isFirstDeposit =
-        onchainVault.costBasisAssets === 0n && onchainVault.currentShares === 0n;
-      const matchingBackup = storedBackups.find(
-        (r) => r.pkBlobCodehash === onchainVault.pkBlobCodehash
-      );
-      if (isFirstDeposit && !matchingBackup?.restoreVerifiedAt) {
-        throw new Error(
-          "Create and verify your encrypted ML-DSA-44 recovery backup before making your first funded onchain deposit."
-        );
+      if (!Number.isFinite(amountUsdg) || amountUsdg <= 0) {
+        throw new Error("Deposit amount must be greater than zero.");
       }
 
-      const walletClient = await getConnectedWalletClient();
-      const rawAssets = parseUnits(amountUsdg.toString(), 6);
-      if (rawAssets <= 0n) {
-        throw new Error("Enter a positive USDG deposit amount.");
-      }
+      const rawAssets = parseUnits(amountUsdg.toFixed(6), 6);
 
       try {
-        const previewShares = await publicClient.readContract({
-          address: onchainVault.morphoVault,
-          abi: MORPHO_VAULT_V2_ABI,
-          functionName: "previewDeposit",
-          args: [rawAssets]
-        });
-        const minSharesOut = previewShares > 0n ? (previewShares * 9950n) / 10000n : 1n;
+        const publicClient = buildPublicClient();
+        const walletClient = await buildWalletClient();
 
         setTxState({
           status: "awaiting_wallet",
-          label: `Step 1/2: Approve exact ${amountUsdg.toLocaleString()} USDG for your vault (never unlimited)`,
+          label: "Confirm exact USDG approval and QapitumVault deposit in wallet...",
           txHash: null,
           explorerUrl: null,
           gasUsed: null,
-          errorMessage: null
+          errorMessage: null,
         });
 
-        const approveHash = await walletClient.writeContract({
-          address: onchainVault.asset,
-          abi: ERC20_READ_WRITE_ABI,
-          functionName: "approve",
-          args: [onchainVault.vaultAddress, rawAssets]
+        const res = await QapitumVaultClient.depositAssets({
+          publicClient,
+          walletClient,
+          vaultAddress: onchainVault.vaultAddress,
+          assets: rawAssets,
         });
-
-        setTxState({
-          status: "submitted",
-          label: "Step 1/2: Confirming exact ERC-20 allowance...",
-          txHash: approveHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, approveHash),
-          gasUsed: null,
-          errorMessage: null
-        });
-
-        const approveReceipt = await publicClient.waitForTransactionReceipt({ hash: approveHash });
-        if (approveReceipt.status !== "success") {
-          throw new Error("USDG allowance approval reverted.");
-        }
-
-        setTxState({
-          status: "awaiting_wallet",
-          label: `Step 2/2: Confirm deposit of ${amountUsdg.toLocaleString()} USDG into QapitumVault`,
-          txHash: approveHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, approveHash),
-          gasUsed: approveReceipt.gasUsed,
-          errorMessage: null
-        });
-
-        const depositHash = await walletClient.writeContract({
-          address: onchainVault.vaultAddress,
-          abi: QAPITUM_VAULT_ABI,
-          functionName: "deposit",
-          args: [rawAssets, minSharesOut]
-        });
-
-        setTxState({
-          status: "submitted",
-          label: "Step 2/2: Routing USDG into Morpho strategy via personal vault...",
-          txHash: depositHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, depositHash),
-          gasUsed: null,
-          errorMessage: null
-        });
-
-        const depositReceipt = await publicClient.waitForTransactionReceipt({ hash: depositHash });
-        if (depositReceipt.status !== "success") {
-          throw new Error("Vault deposit transaction reverted.");
-        }
 
         setTxState({
           status: "confirmed",
-          label: `Deposited ${amountUsdg.toLocaleString()} USDG into vault`,
-          txHash: depositHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, depositHash),
-          gasUsed: approveReceipt.gasUsed + depositReceipt.gasUsed,
-          errorMessage: null
+          label: `Deposited ${amountUsdg.toFixed(2)} USDG into Personal QapitumVault`,
+          txHash: res.depositTxHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, res.depositTxHash),
+          gasUsed: res.totalGasUsed,
+          errorMessage: null,
         });
-
         await refreshOnchainState();
-        return depositHash;
+        return res.depositTxHash;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Onchain deposit failed";
-        setTxState((prev) => ({ ...prev, status: "error", errorMessage: msg }));
+        const message = cleanWalletError(err);
+        setTxState((prev) => ({
+          status: "error",
+          label: prev.label,
+          txHash: prev.txHash,
+          explorerUrl: prev.explorerUrl,
+          gasUsed: null,
+          errorMessage: message,
+        }));
         throw err;
       }
     },
-    [activeChainId, getConnectedWalletClient, onchainVault, publicClient, refreshOnchainState, storedBackups]
+    [buildPublicClient, buildWalletClient, deploymentConfig.chainId, evmAddress, onchainVault, refreshOnchainState]
   );
 
   const signAndWithdrawOnchainUsdg = useCallback(
     async (params: {
       amountUsdg: number;
       recipient: Address;
-      slippageBps?: number;
-    }): Promise<{ txHash: Hex; netReceivedEstimate: bigint }> => {
-      QapitumVaultClient.assertWritePermitted(activeChainId);
-      if (!onchainVault) {
-        throw new Error("Select a deployed QapitumVault first.");
+      redeemAll?: boolean;
+    }): Promise<{ txHash: Hex; signatureBytes: number }> => {
+      if (!evmAddress || !onchainVault) {
+        throw new Error("Select an active QapitumVault first.");
       }
       if (!pqKeyPair) {
-        throw new Error("Unlock your ML-DSA-44 signing key to authorize a withdrawal.");
+        throw new Error(
+          "Unlock your ML-DSA-44 secret key in PQ Keys & Backup before authorizing a vault exit."
+        );
       }
 
       const keyCheck = await QapitumVaultClient.verifyLocalKeyMatchesVault({
         publicKey: pqKeyPair.publicKey,
         seed: pqKeyPair.seed,
         snapshot: onchainVault,
-        publicClient
       });
       if (!keyCheck.matchesVault) {
-        throw new Error(keyCheck.reason ?? "Local ML-DSA-44 key does not match this vault.");
+        throw new Error(keyCheck.reason ?? "Active ML-DSA-44 key does not match this vault.");
       }
-
-      const walletClient = await getConnectedWalletClient();
-      const rawAssets = parseUnits(params.amountUsdg.toString(), 6);
-      if (rawAssets <= 0n || rawAssets > onchainVault.grossPositionAssets) {
-        throw new Error("Withdrawal amount exceeds vault position.");
-      }
-
-      const sharesNeeded = await publicClient.readContract({
-        address: onchainVault.morphoVault,
-        abi: MORPHO_VAULT_V2_ABI,
-        functionName: "previewWithdraw",
-        args: [rawAssets]
-      });
-      const sharesToBurn =
-        sharesNeeded > onchainVault.currentShares ? onchainVault.currentShares : sharesNeeded;
-
-      const feeEstimate = calculateYieldFeeBreakdown({
-        totalVaultShares: onchainVault.currentShares,
-        sharesToBurn,
-        grossAssetsOut: rawAssets,
-        costBasisAssets: onchainVault.costBasisAssets,
-        lossCarryforwardAssets: onchainVault.lossCarryforwardAssets,
-        feeBps: onchainVault.feeBps,
-        feeRecipientConfigured: onchainVault.feeBps > 0
-      });
-
-      const slippage = BigInt(params.slippageBps ?? 50);
-      const minNetOut = (feeEstimate.netAssetsToRecipient * (10000n - slippage)) / 10000n;
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
-
-      const signed = QapitumVaultClient.signWithdrawal({
-        chainId: BigInt(activeChainId),
-        vault: onchainVault.vaultAddress,
-        strategyAddress: onchainVault.morphoVault,
-        protocolFeeBps: onchainVault.feeBps,
-        assetAddress: onchainVault.asset,
-        assets: rawAssets,
-        recipient: params.recipient,
-        minNetAssetsOut: minNetOut,
-        nonce: onchainVault.nonce,
-        deadline,
-        secretKey: pqKeyPair.secretKey
-      });
 
       try {
+        const publicClient = buildPublicClient();
+        const walletClient = await buildWalletClient();
+
         setTxState({
           status: "awaiting_wallet",
-          label: "Confirm broadcasting 2,420-byte ML-DSA-44 signed withdrawal",
+          label:
+            "Signing 320-byte canonical authorization with ML-DSA-44 (2,420-byte signature)...",
           txHash: null,
           explorerUrl: null,
           gasUsed: null,
-          errorMessage: null
+          errorMessage: null,
         });
 
-        const txHash = await walletClient.writeContract({
-          address: onchainVault.vaultAddress,
-          abi: QAPITUM_VAULT_ABI,
-          functionName: "withdrawAssets",
-          args: [
-            {
-              amountOrShares: rawAssets,
-              recipient: params.recipient,
-              minNetAssetsOut: minNetOut,
-              deadline,
-              relayerFeeCap: 0n,
-              relayerFee: 0n,
-              designatedRelayer: zeroAddress
-            },
-            signed.signatureHex
-          ]
-        });
-
-        setTxState({
-          status: "submitted",
-          label: "Verifying NIST FIPS 204 ML-DSA-44 lattice signature onchain...",
-          txHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, txHash),
-          gasUsed: null,
-          errorMessage: null
-        });
-
-        const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-        if (receipt.status !== "success") {
-          throw new Error("ML-DSA-44 withdrawal transaction reverted.");
+        if (params.redeemAll) {
+          const latestBlock = await publicClient.getBlock();
+          const deadline = latestBlock.timestamp + 3600n;
+          const minNetOut = (onchainVault.estimatedNetPositionAssets * 9900n) / 10_000n;
+          const signed = QapitumVaultClient.signShareRedemption({
+            chainId: BigInt(deploymentConfig.chainId),
+            vault: onchainVault.vaultAddress,
+            strategyAddress: onchainVault.morphoVault,
+            protocolFeeBps: onchainVault.feeBps,
+            assetAddress: onchainVault.asset,
+            shares: onchainVault.currentShares,
+            recipient: params.recipient,
+            minNetAssetsOut: minNetOut,
+            nonce: onchainVault.nonce,
+            deadline,
+            secretKey: pqKeyPair.secretKey,
+          });
+          const txHash = await walletClient.writeContract({
+            address: onchainVault.vaultAddress,
+            abi: QAPITUM_VAULT_ABI,
+            functionName: "redeemShares",
+            args: [
+              {
+                amountOrShares: onchainVault.currentShares,
+                recipient: params.recipient,
+                minNetAssetsOut: minNetOut,
+                deadline,
+                relayerFeeCap: 0n,
+                relayerFee: 0n,
+                designatedRelayer: "0x0000000000000000000000000000000000000000",
+              },
+              signed.signatureHex,
+            ],
+            account: evmAddress,
+            chain: walletClient.chain,
+          });
+          setTxState({
+            status: "submitted",
+            label: "Verifying 2,420-byte ML-DSA-44 signature onchain...",
+            txHash,
+            explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, txHash),
+            gasUsed: null,
+            errorMessage: null,
+          });
+          const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
+          setTxState({
+            status: "confirmed",
+            label: "ML-DSA-44 verified full vault redemption settled onchain",
+            txHash,
+            explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, txHash),
+            gasUsed: receipt.gasUsed,
+            errorMessage: null,
+          });
+          await refreshOnchainState();
+          return { txHash, signatureBytes: signed.signature.length };
         }
 
+        const requestedAssets = parseUnits(params.amountUsdg.toFixed(6), 6);
+        const res = await QapitumVaultClient.executeSignedWithdrawal({
+          publicClient,
+          walletClient,
+          vaultAddress: onchainVault.vaultAddress,
+          assets: requestedAssets,
+          recipient: params.recipient,
+          minNetAssetsOut: 0n,
+          secretKey: pqKeyPair.secretKey,
+        });
         setTxState({
           status: "confirmed",
-          label: `Withdrew $${(Number(feeEstimate.netAssetsToRecipient) / 1e6).toFixed(2)} USDG to ${params.recipient.slice(0, 8)}...`,
-          txHash,
-          explorerUrl: buildExplorerTxUrl(activeChainId, txHash),
-          gasUsed: receipt.gasUsed,
-          errorMessage: null
+          label: "ML-DSA-44 verified withdrawal settled onchain",
+          txHash: res.txHash,
+          explorerUrl: buildExplorerTxUrl(deploymentConfig.chainId, res.txHash),
+          gasUsed: res.gasUsed,
+          errorMessage: null,
         });
-
         await refreshOnchainState();
-        return { txHash, netReceivedEstimate: feeEstimate.netAssetsToRecipient };
+        return { txHash: res.txHash, signatureBytes: res.signed.signature.length };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Onchain withdrawal failed";
-        setTxState((prev) => ({ ...prev, status: "error", errorMessage: msg }));
+        const message = cleanWalletError(err);
+        setTxState((prev) => ({
+          status: "error",
+          label: prev.label,
+          txHash: prev.txHash,
+          explorerUrl: prev.explorerUrl,
+          gasUsed: null,
+          errorMessage: message,
+        }));
         throw err;
       }
     },
-    [activeChainId, getConnectedWalletClient, onchainVault, pqKeyPair, publicClient, refreshOnchainState]
+    [
+      buildPublicClient,
+      buildWalletClient,
+      deploymentConfig.chainId,
+      evmAddress,
+      onchainVault,
+      pqKeyPair,
+      refreshOnchainState,
+    ]
   );
 
-  // Demo mode handlers
-  const depositDemoUsdg = useCallback(
-    (amountUsdg: number) => {
-      if (mode === "mainnet-read-only") {
-        QapitumVaultClient.assertWritePermitted(4663);
-      }
-      if (!demoVault) {
-        throw new Error("Initialize your local ML-DSA-44 vault identity first.");
-      }
-      const raw = BigInt(Math.round(amountUsdg * 1_000_000));
-      setDemoVault((prev) => (prev ? DeterministicDemoVaultEngine.deposit(prev, raw) : prev));
+  const saveCustomNetworkDeployment = useCallback(
+    (chainId: SupportedQapitumChainId, override: RuntimeDeploymentOverride) => {
+      saveRuntimeDeploymentOverride(chainId, override);
+      setConfigRevision((r) => r + 1);
     },
-    [demoVault, mode]
+    []
   );
 
-  const simulateDemoYield = useCallback((bps: number) => {
-    setDemoVault((prev) =>
-      prev ? DeterministicDemoVaultEngine.simulateYieldBps(prev, bps) : prev
-    );
+  const resetCustomNetworkDeployment = useCallback((chainId: SupportedQapitumChainId) => {
+    saveRuntimeDeploymentOverride(chainId, null);
+    setConfigRevision((r) => r + 1);
   }, []);
 
-  const signAndWithdrawDemoUsdg = useCallback(
-    (params: { amountUsdg: number; recipient: Address; tamperSignatureBit?: boolean }) => {
-      if (mode === "mainnet-read-only") {
-        QapitumVaultClient.assertWritePermitted(4663);
-      }
-      if (!pqKeyPair || !demoVault) {
-        throw new Error("Active ML-DSA-44 keypair and enrolled vault required.");
-      }
-      const rawAssets = BigInt(Math.round(params.amountUsdg * 1_000_000));
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
-      const signed = QapitumVaultClient.signWithdrawal({
-        chainId: 31337n,
-        vault: demoVault.vaultAddress,
-        strategyAddress: demoVault.strategyAddress,
-        protocolFeeBps: demoVault.feeBps,
-        assetAddress: demoVault.assetAddress,
-        assets: rawAssets,
-        recipient: params.recipient,
-        minNetAssetsOut: 1n,
-        nonce: demoVault.nonce,
-        deadline,
-        secretKey: pqKeyPair.secretKey
-      });
-
-      const sigBytes = new Uint8Array(signed.signature);
-      if (params.tamperSignatureBit) {
-        sigBytes[42] = (sigBytes[42] ?? 0) ^ 0x01;
-      }
-
-      const { nextState, breakdown } = DeterministicDemoVaultEngine.executeVerifiedWithdrawal({
-        state: demoVault,
-        canonicalMessage: signed.message,
-        pqSignature: sigBytes
-      });
-
-      setDemoVault(nextState);
-      return {
-        breakdown,
-        signatureHex: signed.signatureHex,
-        messageHex: signed.messageHex
-      };
-    },
-    [demoVault, mode, pqKeyPair]
-  );
-
-  const rotateDemoPqKey = useCallback(() => {
-    if (!pqKeyPair || !demoVault) {
-      throw new Error("Active ML-DSA-44 keypair and enrolled vault required.");
-    }
-    const nextKp = generatePqKeyPair("ML-DSA-44");
-    const nextVaultPreview = DeterministicDemoVaultEngine.createInitialVault({
-      ownerAddress: connectedOwnerAddress,
-      publicKey: nextKp.publicKey,
-      seed: nextKp.seed,
-      feeBps: demoVault.feeBps
-    });
-
-    const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
-    const signedRotation = signVaultAuthorization(
-      {
-        chainId: 31337n,
-        vault: demoVault.vaultAddress,
-        action: QapitumAuthAction.ROTATE_PQ_KEY,
-        strategyAddress: demoVault.strategyAddress,
-        protocolFeeBps: demoVault.feeBps,
-        targetAddress: nextVaultPreview.pkBlobAddress,
-        primaryAmount: BigInt(nextVaultPreview.pkBlobCodehash),
-        recipient: connectedOwnerAddress,
-        minOutput: 0n,
-        nonce: demoVault.nonce,
-        deadline,
-        relayerFeeCap: 0n,
-        designatedRelayer: zeroAddress
-      },
-      pqKeyPair.secretKey
-    );
-
-    const updatedVault = DeterministicDemoVaultEngine.rotatePqKey({
-      state: demoVault,
-      newPublicKey: nextKp.publicKey,
-      newSeed: nextKp.seed,
-      canonicalMessage: signedRotation.message,
-      currentKeySignature: signedRotation.signature
-    });
-
-    setPqKeyPair(nextKp);
-    setDemoVault(updatedVault);
-
-    return { newFingerprint: nextKp.fingerprint, signatureHex: signedRotation.signatureHex };
-  }, [connectedOwnerAddress, demoVault, pqKeyPair]);
-
-  const statuses = useMemo<VaultSecurityStatuses>(() => {
-    const networkSupportedForWrites = wagmiChainId === 31337 || wagmiChainId === 46630;
-    const contractsConfigured = Boolean(deploymentConfig.factoryAddress);
-    const vaultDeployed = mode === "demo" ? Boolean(demoVault) : Boolean(onchainVault);
-    const pqConfiguredOnchain =
-      mode === "demo"
-        ? Boolean(demoVault?.pkBlobCodehash)
-        : Boolean(onchainVault && onchainVault.pkBlobCodehash !== ("0x" + "00".repeat(32)));
-    const localSigningKeyUnlocked = Boolean(pqKeyPair);
-    const localKeyMatchesVault =
-      mode === "demo"
-        ? Boolean(pqKeyPair && demoVault && activeKeyCodehash === demoVault.pkBlobCodehash)
-        : Boolean(pqKeyPair && onchainVault && localKeyOnchainValid);
-    const lockedBackupAvailableForVault = Boolean(
-      onchainVault &&
-        !localKeyMatchesVault &&
-        storedBackups.some((r) => r.pkBlobCodehash === onchainVault.pkBlobCodehash)
-    );
-    const targetCodehash =
-      mode === "demo"
-        ? (demoVault?.pkBlobCodehash ?? activeKeyCodehash)
-        : (onchainVault?.pkBlobCodehash ?? activeKeyCodehash);
-    const recoveryVerified = Boolean(
-      targetCodehash &&
-        storedBackups.some(
-          (r) => r.pkBlobCodehash === targetCodehash && Boolean(r.restoreVerifiedAt)
-        )
-    );
-    const readOnlyNoLocalKey =
-      mode !== "demo" && Boolean(onchainVault) && !localKeyMatchesVault;
-
-    return {
-      walletConnected: Boolean(isConnected && wagmiAddress),
-      networkSupportedForWrites,
-      contractsConfigured,
-      vaultDeployed,
-      pqConfiguredOnchain,
-      localSigningKeyUnlocked,
-      localKeyMatchesVault,
-      lockedBackupAvailableForVault,
-      recoveryVerified,
-      readOnlyNoLocalKey
-    };
-  }, [
-    activeKeyCodehash,
-    demoVault,
-    deploymentConfig.factoryAddress,
-    isConnected,
-    localKeyOnchainValid,
-    mode,
-    onchainVault,
-    pqKeyPair,
-    storedBackups,
-    wagmiAddress,
-    wagmiChainId
-  ]);
-
-  const value = useMemo<QapitumContextValue>(
+  const value = useMemo<QapitumAppContextValue>(
     () => ({
-      mode,
-      setMode,
-      isWalletConnected: Boolean(isConnected && wagmiAddress),
-      walletAddress: wagmiAddress ?? null,
-      walletChainId: wagmiChainId ?? null,
-      connectorName: connector?.name ?? null,
+      activeChainId,
+      setPreferredChainId,
+      switchToRobinhoodChain,
+      deploymentConfig,
+      isWalletConnected: Boolean(evmConnected && evmAddress),
+      walletAddress: evmAddress ?? null,
+      walletChainId: evmChainId ?? null,
+      walletMatchesActiveChain,
+      availableWallets,
       connectModalOpen,
       setConnectModalOpen,
-      disconnectWallet,
-      switchOrAddNetwork,
-      activeChainId,
-      deploymentConfig,
-      updateRuntimeDeployment,
-      resetRuntimeDeployment,
-      discoveredVaults,
-      selectedVaultAddress,
-      selectVaultAddress: setSelectedVaultAddress,
-      inspectManualVaultAddress,
-      onchainVault,
-      onchainActivities,
-      walletOnchainUsdgBalance,
-      walletNativeEthBalance,
-      onchainLoading,
-      refreshOnchainState,
-      txState,
-      clearTxState,
-      deployOnchainVault,
-      mintTestnetUsdgOnchain,
-      depositOnchainUsdg,
-      signAndWithdrawOnchainUsdg,
-      connectedOwnerAddress,
+      connectWithConnector,
+      disconnectEvmWallet,
       pqKeyPair,
       activeKeyCodehash,
       backupEnvelope,
-      storedBackups,
-      statuses,
+      backupConfirmed,
       generateFreshVaultIdentity,
       lockActivePqKey,
+      unlockStoredBackup,
       exportEncryptedKeyBackup,
       verifyBackupRestoreCheck,
-      unlockStoredBackup,
       importEncryptedKeyBackup,
-      demoVault,
+      clearStoredEncryptedBackup,
+      walletOnchainUsdgBalance,
+      walletNativeEthBalance,
+      directStakedShares,
+      directStakedAssets,
+      directStakeActivities,
+      stakeDirectUsdg,
+      unstakeDirectUsdg,
+      discoveredVaultAddresses,
+      selectedVaultAddress,
+      setSelectedVaultAddress,
+      onchainVault,
+      onchainActivities,
+      onchainLoading,
+      txState,
+      clearTxState,
+      refreshOnchainState,
+      deployOnchainVault,
+      depositOnchainUsdg,
+      signAndWithdrawOnchainUsdg,
+      saveCustomNetworkDeployment,
+      resetCustomNetworkDeployment,
       liveTelemetry,
       telemetryLoading,
+      telemetryError,
       refreshTelemetry,
-      depositDemoUsdg,
-      simulateDemoYield,
-      signAndWithdrawDemoUsdg,
-      rotateDemoPqKey
     }),
     [
       activeChainId,
       activeKeyCodehash,
+      availableWallets,
+      backupConfirmed,
       backupEnvelope,
+      clearStoredEncryptedBackup,
       clearTxState,
       connectModalOpen,
-      connectedOwnerAddress,
-      connector?.name,
-      demoVault,
+      connectWithConnector,
       deployOnchainVault,
       deploymentConfig,
-      depositDemoUsdg,
       depositOnchainUsdg,
-      disconnectWallet,
-      discoveredVaults,
+      directStakeActivities,
+      directStakedAssets,
+      directStakedShares,
+      disconnectEvmWallet,
+      discoveredVaultAddresses,
+      evmAddress,
+      evmChainId,
+      evmConnected,
       exportEncryptedKeyBackup,
       generateFreshVaultIdentity,
       importEncryptedKeyBackup,
-      inspectManualVaultAddress,
-      isConnected,
       liveTelemetry,
       lockActivePqKey,
-      mintTestnetUsdgOnchain,
-      mode,
       onchainActivities,
       onchainLoading,
       onchainVault,
       pqKeyPair,
       refreshOnchainState,
       refreshTelemetry,
-      resetRuntimeDeployment,
-      rotateDemoPqKey,
+      resetCustomNetworkDeployment,
+      saveCustomNetworkDeployment,
       selectedVaultAddress,
-      setMode,
-      signAndWithdrawDemoUsdg,
+      setPreferredChainId,
       signAndWithdrawOnchainUsdg,
-      simulateDemoYield,
-      statuses,
-      storedBackups,
-      switchOrAddNetwork,
+      stakeDirectUsdg,
+      switchToRobinhoodChain,
+      telemetryError,
       telemetryLoading,
       txState,
       unlockStoredBackup,
-      updateRuntimeDeployment,
+      unstakeDirectUsdg,
       verifyBackupRestoreCheck,
-      wagmiAddress,
-      wagmiChainId,
+      walletMatchesActiveChain,
       walletNativeEthBalance,
-      walletOnchainUsdgBalance
+      walletOnchainUsdgBalance,
     ]
   );
 
   return <QapitumAppContext.Provider value={value}>{children}</QapitumAppContext.Provider>;
 }
 
-export function useQapitumApp(): QapitumContextValue {
+export function useQapitumApp(): QapitumAppContextValue {
   const ctx = useContext(QapitumAppContext);
-  if (!ctx) throw new Error("useQapitumApp must be used inside QapitumAppProvider");
+  if (!ctx) {
+    throw new Error("useQapitumApp must be used inside QapitumAppProvider");
+  }
   return ctx;
 }
-
-export { QAPITUM_FEE_POLICY };

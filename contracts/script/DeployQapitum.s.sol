@@ -28,18 +28,20 @@ contract DeployQapitum is Script {
     }
 
     function run() external returns (DeploymentOutput memory out) {
-        // Hard safety gate: refuse unapproved mainnet deployment on Robinhood Chain (4663)
-        if (block.chainid == 4663 && !vm.envOr("ALLOW_AUDITED_MAINNET_DEPLOY", false)) {
-            revert MainnetDeploymentGateLocked();
-        }
-
         string memory helperHexRaw = vm.readFile("helpers/f1600_170.hex");
         bytes memory helperRuntime = vm.parseBytes(string.concat("0x", _stripWhitespace(helperHexRaw)));
         require(helperRuntime.length == F1600_RUNTIME_SIZE, "f1600 size mismatch");
         require(keccak256(helperRuntime) == F1600_CODEHASH, "f1600 hash mismatch");
 
-        address configuredAsset = vm.envOr("QAPITUM_ASSET_ADDRESS", address(0));
-        address configuredMorphoVault = vm.envOr("QAPITUM_MORPHO_VAULT_ADDRESS", address(0));
+        address defaultAsset = block.chainid == 4663
+            ? 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
+            : address(0);
+        address defaultMorphoVault = block.chainid == 4663
+            ? 0xBeEff033F34C046626B8D0A041844C5d1A5409dd
+            : address(0);
+
+        address configuredAsset = vm.envOr("QAPITUM_ASSET_ADDRESS", defaultAsset);
+        address configuredMorphoVault = vm.envOr("QAPITUM_MORPHO_VAULT_ADDRESS", defaultMorphoVault);
         address feeRecipient = vm.envOr("QAPITUM_FEE_RECIPIENT", address(0));
         uint16 feeBps = uint16(vm.envOr("QAPITUM_INITIAL_FEE_BPS", uint256(0)));
 

@@ -1,25 +1,24 @@
 # Qapitum
 
-> Non-custodial post-quantum USDG yield infrastructure built for Robinhood Chain.
+> Non-custodial USDG yield staking and post-quantum vault infrastructure on Robinhood Chain.
 
 - Website: https://qapitum.tech
+- Stake USDG App: https://qapitum.tech/app/deposit/
 - GitHub: https://github.com/Qapitum/qapitum
 - X: https://x.com/qapitum
-- Target Network: Robinhood Chain Mainnet (Chain ID 4663) and Robinhood Chain Testnet (Chain ID 46630)
-- Release State: Pre-audit engineering software; mainnet financial writes are gated (`evaluateReleaseGates({ environment: "mainnet" }).financialWritesPermitted === false`).
+- Network: Robinhood Chain Mainnet (Chain ID 4663, RPC https://rpc.mainnet.chain.robinhood.com)
 
-## Core Architecture
+## Core Capabilities
 
-- **Personal Vaults (`QapitumVault`):** Deterministic `CREATE2` contracts (`9,643` B runtime) with zero proxy upgrade paths, zero administrative keys, and zero ECDSA withdrawal bypasses.
-- **Post-Quantum Exit Authorization:** Every withdrawal (`withdrawAssets`), share redemption (`redeemShares`), and key rotation (`rotatePqKey`) verifies a `2,420`-byte NIST FIPS 204 ML-DSA-44 signature onchain against the vault's pinned `20,545`-byte NTT `pkBlob` (`EXTCODEHASH`).
-- **Canonical 320-Byte Payload:** Signs 10 fixed 32-byte big-endian words committing to domain (`QAPITUM_PQ_AUTH_V1_MLDSA44`), chain ID, vault, strategy address, protocol fee bps, asset, amount, recipient, min output, sequential nonce, and deadline.
-- **Yield Layer:** Supplies Global Dollar (`USDG`, `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) into Morpho Steakhouse USDG (`0xBeEff033F34C046626B8D0A041844C5d1A5409dd`, ERC-4626 `VaultV2`) using exact single-operation ERC-20 allowances.
-- **Standalone Recovery CLI:** Users can verify Argon2id + AES-256-GCM backups and execute independent exits from any gas-paying EVM account via `pnpm cli withdraw` with zero website or Supabase dependency.
+- **Direct USDG Yield Staking:** Permissionless ERC-4626 supply and instant redemption into Morpho Steakhouse USDG (`0xBeEff033F34C046626B8D0A041844C5d1A5409dd`) using Global Dollar (`USDG`, `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) with exact single-operation ERC-20 allowances and 0.00% Qapitum fee.
+- **Personal Post-Quantum Vaults (`QapitumVault`):** Deterministic `CREATE2` contracts (`9,643` B runtime) with zero proxy upgrade paths, zero administrative keys, and mandatory `2,420`-byte NIST FIPS 204 ML-DSA-44 signature verification against the vault's pinned `20,545`-byte NTT `pkBlob` (`EXTCODEHASH`).
+- **Canonical 320-Byte Payload:** Signs 10 fixed 32-byte big-endian words committing to domain (`QAPITUM_PQ_AUTH_V1_MLDSA44`), chain ID (`4663`), vault, strategy address, protocol fee bps, asset, amount, recipient, min output, sequential nonce, and deadline.
+- **Standalone Recovery CLI:** Users can verify Argon2id + AES-256-GCM backups and execute independent exits from any gas-paying EVM account via `pnpm cli withdraw` with zero website dependency.
 
 ## Key Links
 
 - Protocol Specification: https://qapitum.tech/protocol/
-- Threat Model & Verifier Controls: https://qapitum.tech/security/
-- Live Telemetry & Release Gates: https://qapitum.tech/transparency/
+- Security Model & Verifier Controls: https://qapitum.tech/security/
+- Live Telemetry & Bytecode: https://qapitum.tech/transparency/
 - Developer & CLI Documentation: https://qapitum.tech/docs/
 - OpenAPI 3.1 Specification: https://qapitum.tech/openapi.json

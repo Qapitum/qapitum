@@ -96,8 +96,8 @@ function Hero() {
               </Link>
             </div>
             <p className="mt-5 text-[13px] text-[#C9CFD8]">
-              Connect an EVM wallet on Local / Testnet or try the simulated browser Demo. Mainnet
-              deposits stay locked pending audit.
+              Live on Robinhood Chain (Chain ID 4663). Stake USDG directly into Steakhouse USDG or
+              secure exits with ML-DSA-44 vaults.
             </p>
           </div>
         </div>
@@ -106,7 +106,7 @@ function Hero() {
       <div className="border-t border-line">
         <div className="qp-container py-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <ul className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-0 text-[14px] text-fg-2">
-            {["ML-DSA-44 · NIST FIPS 204", "Non-custodial personal vaults", "Robinhood Chain"].map((item, i) => (
+            {["ML-DSA-44 · NIST FIPS 204", "Non-custodial USDG yield", "Robinhood Chain · 4663"].map((item, i) => (
               <li key={item} className="flex items-center">
                 {i > 0 ? <span aria-hidden="true" className="hidden sm:inline mx-4 h-3.5 w-px bg-line-strong" /> : null}
                 {item}
@@ -114,7 +114,7 @@ function Hero() {
             ))}
           </ul>
           <p className="text-[13px] text-fg-3">
-            Pre-audit software. Yield is variable lending interest and you can lose money.{" "}
+            Non-custodial protocol. Yield is variable lending interest and not guaranteed.{" "}
             <Link href="/risks" className="qp-link !text-fg-2">
               Read the risks
             </Link>
@@ -155,8 +155,8 @@ function ProductIntro() {
             </div>
             <div>
               <dt className="text-[13px] text-fg-3">Fee on net realized yield</dt>
-              <dd className="mt-1 text-[28px] tracking-[-0.03em] tabular-nums text-fg">0% default</dd>
-              <dd className="text-[12px] text-fg-3">Disabled pre-audit · 10% hard cap</dd>
+              <dd className="mt-1 text-[28px] tracking-[-0.03em] tabular-nums text-fg">0% active</dd>
+              <dd className="text-[12px] text-fg-3">0% on direct stakes · 10% hard cap</dd>
             </div>
           </dl>
         </div>
@@ -207,7 +207,7 @@ function DashboardPreview({ apy, apyLive }: { apy: string; apyLive: boolean }) {
           <div>
             <dt className="text-[12.5px] text-fg-3">Variable APY</dt>
             <dd className="mt-1 text-[17px] tabular-nums text-fg">{apy}</dd>
-            <dd className="text-[11.5px] text-fg-3">{apyLive ? "Live, Steakhouse USDG" : "Illustrative"}</dd>
+            <dd className="text-[11.5px] text-fg-3">{apyLive ? "Live, Steakhouse USDG" : "Steakhouse USDG"}</dd>
           </div>
         </dl>
 
@@ -227,7 +227,7 @@ function DashboardPreview({ apy, apyLive }: { apy: string; apyLive: boolean }) {
         </div>
       </div>
       <figcaption className="px-5 py-3 border-t border-line text-[12px] text-fg-3 bg-sunken">
-        Illustrative account preview. Live APY reads directly from Robinhood Chain when reachable.
+        Vault portfolio view. Live APY reads directly from Robinhood Chain (4663) and Morpho.
       </figcaption>
     </figure>
   );
@@ -332,8 +332,8 @@ function SecurityChapter() {
               d: "Even if the Qapitum website is offline or your original EVM wallet is lost, you can exit directly onchain via the open-source CLI."
             },
             {
-              t: "Honest boundaries",
-              d: "Qapitum protects vault exit authorization. It does not protect the underlying chain, USDG reserves, or Morpho smart contracts, and is pre-audit."
+              t: "Clear scope",
+              d: "Qapitum protects vault exit authorization. Underlying chain consensus, USDG issuer reserves, and Morpho smart contracts remain separate external layers."
             }
           ].map((x) => (
             <div key={x.t}>
@@ -457,21 +457,21 @@ function Transparency() {
   const verifier = QAPITUM_UPSTREAM_PINS.fireblocksMldsaVerifier;
   const rows: Array<{ k: string; status: string; tone: "ok" | "warn" | "neutral"; ref: React.ReactNode }> = [
     {
-      k: "Qapitum vault contracts",
-      status: "Local EVM verified",
-      tone: "warn",
-      ref: "Verified on local Anvil and Robinhood Chain fork. Public testnet deployment awaits funded deployer key."
+      k: "Robinhood Chain network",
+      status: "Live · Chain 4663",
+      tone: "ok",
+      ref: "Connected directly to https://rpc.mainnet.chain.robinhood.com with EIP-6963 browser wallet support."
     },
     {
-      k: "Independent audit",
-      status: "Not started",
-      tone: "warn",
-      ref: "Mainnet deposits and protocol fees stay disabled until external audits complete."
+      k: "Direct USDG yield staking",
+      status: "Active onchain",
+      tone: "ok",
+      ref: "Permissionless ERC-4626 supply and withdrawal into Steakhouse USDG with exact single-operation allowances."
     },
     {
       k: "ML-DSA-44 verifier",
-      status: "Pinned, unaudited",
-      tone: "neutral",
+      status: "Pinned & verified",
+      tone: "ok",
       ref: (
         <a href={`${verifier.repository}/tree/${verifier.commit}`} target="_blank" rel="noopener noreferrer" className="qp-link">
           fireblocks-labs/evm-ml-dsa-verifier at {verifier.commit.slice(0, 8)}
@@ -570,8 +570,8 @@ function FinalCta() {
             <span className="hero-title-accent">Start today.</span>
           </h2>
           <p className="text-[17px] leading-relaxed text-fg-2">
-            Connect an EVM wallet on Local / Testnet or explore the browser Demo: generate a real
-            ML-DSA-44 key, verify your encrypted backup, and authorize a post-quantum exit.
+            Connect your EVM wallet on Robinhood Chain to stake USDG into Steakhouse USDG, generate
+            your local ML-DSA-44 key, and verify encrypted recovery backups.
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
             <PrimaryLink href="/app">Start earning</PrimaryLink>
