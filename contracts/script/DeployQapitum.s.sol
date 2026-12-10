@@ -39,11 +39,15 @@ contract DeployQapitum is Script {
         address defaultMorphoVault = block.chainid == 4663
             ? 0xBeEff033F34C046626B8D0A041844C5d1A5409dd
             : address(0);
+        address defaultFeeRecipient = block.chainid == 4663
+            ? 0x000000000000000000000000000000000000dEaD
+            : address(0);
+        uint256 defaultFeeBps = block.chainid == 4663 ? uint256(300) : uint256(0);
 
         address configuredAsset = vm.envOr("QAPITUM_ASSET_ADDRESS", defaultAsset);
         address configuredMorphoVault = vm.envOr("QAPITUM_MORPHO_VAULT_ADDRESS", defaultMorphoVault);
-        address feeRecipient = vm.envOr("QAPITUM_FEE_RECIPIENT", address(0));
-        uint16 feeBps = uint16(vm.envOr("QAPITUM_INITIAL_FEE_BPS", uint256(0)));
+        address feeRecipient = vm.envOr("QAPITUM_FEE_RECIPIENT", defaultFeeRecipient);
+        uint16 feeBps = uint16(vm.envOr("QAPITUM_INITIAL_FEE_BPS", defaultFeeBps));
 
         vm.startBroadcast();
 

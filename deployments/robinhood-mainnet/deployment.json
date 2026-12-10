@@ -6,14 +6,29 @@
   "environmentMode": "mainnet",
   "releaseGateStatus": "ACTIVE",
   "financialWritesEnabled": true,
-  "rpcVerifiedAt": "2026-12-07T21:40:59.905Z",
-  "latestObservedBlock": 132573061,
+  "deployedAt": "2026-12-10T14:21:31.218Z",
+  "latestObservedBlock": 134768934,
+  "deployer": "0x0076c5C34760E9063Bc110c097437d1C1CcFc8f6",
+  "feePolicy": {
+    "feeBps": 300,
+    "feePercent": "3.00%",
+    "feeRecipientBurnAddress": "0x000000000000000000000000000000000000dEaD",
+    "principalFeeBps": 0,
+    "directStakingFeeBps": 0,
+    "maxAllowedFeeBps": 1000
+  },
   "verifiedExternalContracts": {
     "usdg": {
       "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
       "symbol": "USDG",
       "decimals": 6,
       "verifiedSource": "https://docs.robinhood.com/chain/contracts/"
+    },
+    "weth": {
+      "address": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+      "symbol": "WETH",
+      "decimals": 18,
+      "verifiedSource": "https://robinhoodchain.blockscout.com"
     },
     "morphoCore": {
       "address": "0x9D53d5E3bd5E8d4Cbfa6DB1ca238AEA02E651010",
@@ -24,17 +39,22 @@
       "name": "Steakhouse USDG",
       "symbol": "steakUSDG",
       "decimals": 18,
-      "liveTotalAssetsRaw6Dec": "539450969853516",
-      "liveTotalAssetsUsdg": 539450969.853516,
       "verifiedSource": "https://api.morpho.org/graphql"
     }
   },
-  "qapitumContractsDeployed": false,
+  "qapitumContractsDeployed": true,
   "contracts": {
-    "f1600Helper": null,
-    "mldsa44Verifier": null,
-    "pqVerifierAdapter": null,
-    "morphoAdapter": null,
-    "vaultFactory": null
+    "f1600Helper": "0xA4ED2f2902f7993592314BCFa7D9671FD446c21e",
+    "mldsa44Verifier": "0xa6658B79059c29E65e504eb137D998e98f4560Db",
+    "pqVerifierAdapter": "0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08",
+    "morphoAdapter": "0x8aE137251BBF01BC762A7df8fc48C359B17Bc317",
+    "vaultFactory": "0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7"
+  },
+  "transactions": {
+    "f1600Helper": "0x70696cb042bc111ca0d1a137a0e8dbeab21b5afed6db3505b746f6836555a620",
+    "mldsa44Verifier": "0xcb1430130b119cdb3497fa07304d67ca60462d96df1200fd3a8f3a8fab0b8c3c",
+    "pqVerifierAdapter": "0xc77a00ac6a6435e94acabc0c16304a536d18e25396ab85f7a3b7c7f7f1f3bdaa",
+    "morphoAdapter": "0xe699a39a36a02711d7da216cc9b8b99750d8a8bf08ccae3510fb85304f4dd5d2",
+    "vaultFactory": "0xffcf49d3478a8c58c3d7fb81d5bc76c3f25673f043287ce30ec3e9dba7a72ed4"
   }
 }

@@ -13,9 +13,20 @@ Even if a user's classical `secp256k1` ECDSA wallet private key is compromised t
 - **Mandatory Onchain ML-DSA-44 Verification:** Integrates `MLDSA44Verifier` (`24,032` B runtime bytecode, Cancun EVM) from Fireblocks Labs (`cca262b5`) behind `PQVerifierAdapter`, enforcing `< q` canonical NTT coefficient verification, centred-lift non-degeneracy checks, and `EXTCODEHASH` pinning.
 - **Zero Administrative Custody:** Personal vaults deployed via `CREATE2` (`QapitumVaultFactory`) contain no proxy upgrade hooks, no admin pause/seizure functions, and no ECDSA owner withdrawal bypass.
 - **Permissionless Morpho VaultV2 Routing:** Supplies USDG (`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) into Morpho's Steakhouse USDG (`0xBeEff033F34C046626B8D0A041844C5d1A5409dd`, 18-decimal `VaultV2`) on Robinhood Chain (`4663`).
-- **Zero-Default Fee & 10% Realized-Yield Cap:** Direct ERC-4626 staking and principal deposits/withdrawals incur **0.00% fee**. Personal vault fees default to `0 bps` and are immutably capped at `MAX_FEE_BPS = 1000` (`10%`) strictly on net positive realized gains above high-water principal (`lossCarryforwardAssets`).
+- **0% Principal Fee & 3% Realized-Yield Burn:** Direct ERC-4626 staking and all principal deposits/withdrawals incur **0.00% fee**. Personal `QapitumVault` contracts apply **`3.00%` (`300 bps`)** strictly on net positive realized gains above high-water principal (`lossCarryforwardAssets`) and burn it directly to `0x000000000000000000000000000000000000dEaD` (immutably capped at `MAX_FEE_BPS = 1000`).
 - **Encrypted-Only Client Custody & Standalone CLI Exit:** Independent 32-byte CSPRNG ML-DSA seeds are encrypted locally using `Argon2id` + `AES-256-GCM` (`@qapitum/crypto`) without ever persisting plaintext keys to browser storage. Users can verify backups and execute independent post-quantum exits directly from any gas-paying EVM account via `pnpm cli withdraw` with zero website or Supabase dependency.
-- **Live Robinhood Chain Staking & Telemetry:** Direct USDG staking and real-time Steakhouse USDG market telemetry run directly against Robinhood Chain (`4663`).
+- **Live Robinhood Chain Mainnet Suite:** Both direct USDG staking and personal post-quantum vaults (`QapitumVaultFactory` at `0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7`) run live on Robinhood Chain Mainnet (`4663`).
+
+## Deployed Contracts on Robinhood Chain Mainnet (`4663`)
+
+| Contract | Address | Role |
+| :--- | :--- | :--- |
+| `QapitumVaultFactory` | [`0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7`](https://robinhoodchain.blockscout.com/address/0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7) | Deterministic `CREATE2` personal vault factory (`300 bps` burned to `0x...dEaD`) |
+| `PQVerifierAdapter` | [`0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08`](https://robinhoodchain.blockscout.com/address/0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08) | `ML-DSA-44` `pkBlob` canonical bounds & signature adapter |
+| `MLDSA44Verifier` | [`0xa6658B79059c29E65e504eb137D998e98f4560Db`](https://robinhoodchain.blockscout.com/address/0xa6658B79059c29E65e504eb137D998e98f4560Db) | Pinned NIST FIPS 204 Cancun EVM verifier (`24,032` B runtime) |
+| `MorphoAdapter` | [`0x8aE137251BBF01BC762A7df8fc48C359B17Bc317`](https://robinhoodchain.blockscout.com/address/0x8aE137251BBF01BC762A7df8fc48C359B17Bc317) | Stateless Steakhouse USDG ERC-4626 adapter |
+| `f1600Helper` | [`0xA4ED2f2902f7993592314BCFa7D9671FD446c21e`](https://robinhoodchain.blockscout.com/address/0xA4ED2f2902f7993592314BCFa7D9671FD446c21e) | Pinned `Keccak-f[1600]` helper (`21,622` B runtime) |
+| `Yield Burn Sink` | [`0x000000000000000000000000000000000000dEaD`](https://robinhoodchain.blockscout.com/address/0x000000000000000000000000000000000000dEaD) | Canonical burn recipient for the `3.00%` (`300 bps`) realized-yield fee |
 
 ## Monorepo Layout
 

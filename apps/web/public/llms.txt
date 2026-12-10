@@ -8,10 +8,19 @@
 - X: https://x.com/qapitum
 - Network: Robinhood Chain Mainnet (Chain ID 4663, RPC https://rpc.mainnet.chain.robinhood.com)
 
+## Deployed Mainnet Contracts (Robinhood Chain 4663)
+
+- `QapitumVaultFactory`: `0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7`
+- `PQVerifierAdapter`: `0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08`
+- `MLDSA44Verifier`: `0xa6658B79059c29E65e504eb137D998e98f4560Db`
+- `MorphoAdapter`: `0x8aE137251BBF01BC762A7df8fc48C359B17Bc317`
+- `f1600Helper`: `0xA4ED2f2902f7993592314BCFa7D9671FD446c21e`
+- `Realized Yield Burn Sink`: `0x000000000000000000000000000000000000dEaD` (`300 bps` = `3.00%` of positive net realized yield; `0.00%` on principal and `0.00%` on direct ERC-4626 USDG staking)
+
 ## Core Capabilities
 
 - **Direct USDG Yield Staking:** Permissionless ERC-4626 supply and instant redemption into Morpho Steakhouse USDG (`0xBeEff033F34C046626B8D0A041844C5d1A5409dd`) using Global Dollar (`USDG`, `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) with exact single-operation ERC-20 allowances and 0.00% Qapitum fee.
-- **Personal Post-Quantum Vaults (`QapitumVault`):** Deterministic `CREATE2` contracts (`9,643` B runtime) with zero proxy upgrade paths, zero administrative keys, and mandatory `2,420`-byte NIST FIPS 204 ML-DSA-44 signature verification against the vault's pinned `20,545`-byte NTT `pkBlob` (`EXTCODEHASH`).
+- **Personal Post-Quantum Vaults (`QapitumVault`):** Deterministic `CREATE2` contracts (`9,643` B runtime) deployed via `QapitumVaultFactory` (`0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7`) with zero proxy upgrade paths, zero administrative keys, mandatory `2,420`-byte NIST FIPS 204 ML-DSA-44 signature verification against the vault's pinned `20,545`-byte NTT `pkBlob` (`EXTCODEHASH`), and `3.00%` (`300 bps`) realized-yield burn to `0x000000000000000000000000000000000000dEaD`.
 - **Canonical 320-Byte Payload:** Signs 10 fixed 32-byte big-endian words committing to domain (`QAPITUM_PQ_AUTH_V1_MLDSA44`), chain ID (`4663`), vault, strategy address, protocol fee bps, asset, amount, recipient, min output, sequential nonce, and deadline.
 - **Standalone Recovery CLI:** Users can verify Argon2id + AES-256-GCM backups and execute independent exits from any gas-paying EVM account via `pnpm cli withdraw` with zero website dependency.
 

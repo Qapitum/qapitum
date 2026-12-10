@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { QAPITUM_UPSTREAM_PINS, ROBINHOOD_MAINNET_EXTERNAL } from "@qapitum/config";
+import { QAPITUM_UPSTREAM_PINS, ROBINHOOD_MAINNET_CONTRACTS, ROBINHOOD_MAINNET_EXTERNAL } from "@qapitum/config";
 import { GlassBadge, HexDataPill } from "@qapitum/ui";
 import { PageOpening } from "../../components/layout/PageOpening";
 import { DisposableSignatureVerifier } from "../../components/protocol/DisposableSignatureVerifier";
@@ -300,19 +300,22 @@ export default function ProtocolPage() {
           id="fees"
           index="03"
           eyebrow="Fee policy"
-          title="Cost-basis principal protection and a zero-default fee"
+          title="Cost-basis principal protection and 3% realized-yield burn"
           intro={
             <>
-              Protocol fees default to <code className="qp-code">0 bps</code> and are immutably capped at{" "}
-              <code className="qp-code">MAX_FEE_BPS = 1000</code>, applied strictly to net positive realized yield.
+              Direct ERC-4626 USDG staking and all principal deposits/withdrawals incur{" "}
+              <code className="qp-code">0 bps</code>. Personal <code className="qp-code">QapitumVault</code> contracts
+              apply <code className="qp-code">300 bps</code> (<code className="qp-code">3.00%</code>) strictly on net
+              positive realized yield and burn it directly to{" "}
+              <code className="qp-code">0x000000000000000000000000000000000000dEaD</code>.
             </>
           }
         >
           <FactStrip
             facts={[
-              { value: <>0<Unit>bps</Unit></>, label: "Active protocol fee", note: "0% on direct stakes & principal" },
-              { value: "10.00%", label: "Immutable hard cap", note: "Net realized yield only" },
-              { value: "0%", label: "Fee on principal", note: "Cost basis tracked per vault" },
+              { value: <>300<Unit>bps</Unit></>, label: "Personal vault yield fee", note: "3.00% burned to 0x...dEaD" },
+              { value: "0.00%", label: "Direct staking & principal", note: "Zero entry or principal fee" },
+              { value: "10.00%", label: "Immutable hard cap", note: "MAX_FEE_BPS = 1000 ceiling" },
               { value: "Ceil", label: "Rounding direction", note: "Always in favor of principal" }
             ]}
           />
@@ -370,6 +373,51 @@ export default function ProtocolPage() {
                   sub: "Cancun EVM · EIP-170 compliant",
                   value: "24,032-byte MLDSA44Verifier and 20,545-byte NTT pkBlob commitment verified end to end.",
                   status: <StatusMark tone="ok">Verified</StatusMark>
+                }
+              ]}
+            />
+
+            <Ledger
+              caption="Deployed Qapitum contracts on Robinhood Chain (4663)"
+              rows={[
+                {
+                  label: "QapitumVaultFactory",
+                  sub: "CREATE2 personal vaults · 300 bps burned to 0x...dEaD",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}
+                      headChars={10}
+                      tailChars={8}
+                      href={`https://robinhoodchain.blockscout.com/address/${ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>
+                },
+                {
+                  label: "PQVerifierAdapter & MLDSA44Verifier",
+                  sub: "NIST FIPS 204 ML-DSA-44 Cancun EVM verifier suite",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.pqVerifierAdapter}
+                      headChars={10}
+                      tailChars={8}
+                      href={`https://robinhoodchain.blockscout.com/address/${ROBINHOOD_MAINNET_CONTRACTS.pqVerifierAdapter}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>
+                },
+                {
+                  label: "MorphoAdapter",
+                  sub: "Stateless Steakhouse USDG ERC-4626 adapter",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.morphoAdapter}
+                      headChars={10}
+                      tailChars={8}
+                      href={`https://robinhoodchain.blockscout.com/address/${ROBINHOOD_MAINNET_CONTRACTS.morphoAdapter}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>
                 }
               ]}
             />

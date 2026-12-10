@@ -26,6 +26,7 @@ import {
   type Argon2Profile,
   type EncryptedRecoveryBackupV1
 } from "@qapitum/crypto";
+import { ROBINHOOD_MAINNET_CONTRACTS } from "@qapitum/config";
 import { QapitumVaultClient } from "./vault-client.js";
 import { ERC20_READ_WRITE_ABI, MORPHO_VAULT_V2_ABI, TESTNET_USDG_ABI } from "./abis.js";
 
@@ -209,10 +210,17 @@ export async function runQapitumCli(argv: string[]): Promise<Record<string, unkn
   }
 
   if (command === "discover") {
-    const factoryAddress = getAddress(requireFlag(flags, "factory"));
     const ownerAddress = getAddress(requireFlag(flags, "owner"));
     const rpcUrl = requireFlag(flags, "rpc", "QAPITUM_RPC_URL");
     const { chainId, publicClient } = await makeClients(rpcUrl);
+    const factoryRaw =
+      flags["factory"] ??
+      process.env["QAPITUM_FACTORY_ADDRESS"] ??
+      (chainId === 4663 ? ROBINHOOD_MAINNET_CONTRACTS.vaultFactory : undefined);
+    if (!factoryRaw) {
+      throw new Error("Missing required flag --factory (or env QAPITUM_FACTORY_ADDRESS)");
+    }
+    const factoryAddress = getAddress(factoryRaw);
     const vaults = await QapitumVaultClient.discoverVaultsByOwner(
       publicClient,
       factoryAddress,
@@ -224,7 +232,6 @@ export async function runQapitumCli(argv: string[]): Promise<Record<string, unkn
   }
 
   if (command === "create-vault") {
-    const factoryAddress = getAddress(requireFlag(flags, "factory"));
     const backupPath = requireFlag(flags, "backup");
     const passphrase = requireFlag(flags, "passphrase", "QAPITUM_BACKUP_PASSPHRASE");
     const rpcUrl = requireFlag(flags, "rpc", "QAPITUM_RPC_URL");
@@ -232,6 +239,14 @@ export async function runQapitumCli(argv: string[]): Promise<Record<string, unkn
 
     const { chainId, publicClient, walletClient } = await makeClients(rpcUrl, pk);
     if (!walletClient) throw new Error("Wallet client initialization failed");
+    const factoryRaw =
+      flags["factory"] ??
+      process.env["QAPITUM_FACTORY_ADDRESS"] ??
+      (chainId === 4663 ? ROBINHOOD_MAINNET_CONTRACTS.vaultFactory : undefined);
+    if (!factoryRaw) {
+      throw new Error("Missing required flag --factory (or env QAPITUM_FACTORY_ADDRESS)");
+    }
+    const factoryAddress = getAddress(factoryRaw);
 
     const envelope = JSON.parse(fs.readFileSync(backupPath, "utf8")) as EncryptedRecoveryBackupV1;
     const restored = await restoreEncryptedBackup(envelope, passphrase);

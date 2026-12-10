@@ -229,11 +229,37 @@ export function evaluateReleaseGates(params: {
   };
 }
 
+export interface DeployedQapitumContracts {
+  f1600Helper: Address;
+  mldsa44Verifier: Address;
+  pqVerifierAdapter: Address;
+  morphoAdapter: Address;
+  vaultFactory: Address;
+  burnFeeRecipient: Address;
+  feeBps: 300;
+}
+
+/**
+ * Live deployed Qapitum protocol contracts on Robinhood Chain Mainnet (Chain ID 4663).
+ */
+export const ROBINHOOD_MAINNET_CONTRACTS: DeployedQapitumContracts = {
+  f1600Helper: "0xA4ED2f2902f7993592314BCFa7D9671FD446c21e",
+  mldsa44Verifier: "0xa6658B79059c29E65e504eb137D998e98f4560Db",
+  pqVerifierAdapter: "0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08",
+  morphoAdapter: "0x8aE137251BBF01BC762A7df8fc48C359B17Bc317",
+  vaultFactory: "0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7",
+  burnFeeRecipient: "0x000000000000000000000000000000000000dEaD",
+  feeBps: 300,
+};
+
 export const QAPITUM_FEE_POLICY = {
-  proposedYieldFeeBps: 1000, // 10% of positive realized yield
+  proposedYieldFeeBps: 1000, // 10% hard ceiling on positive realized yield
+  mainnetVaultFeeBps: 300, // 3.00% of positive realized yield burned to 0x...dEaD
+  burnFeeRecipient: "0x000000000000000000000000000000000000dEaD" as Address,
+  directStakingFeeBps: 0, // 0.00% on direct ERC-4626 USDG staking
   principalFeeBps: 0, // 0% on principal
-  maxAllowedFeeBps: 1000, // Immutable cap in MVP contracts
-  defaultInitialVaultFeeBps: 0, // Disabled until explicitly configured at vault deployment
+  maxAllowedFeeBps: 1000, // Immutable cap in QapitumVault contracts
+  defaultInitialVaultFeeBps: 0, // SDK simulation default when feeBps is omitted
   basisPointsDenominator: 10000,
 } as const;
 

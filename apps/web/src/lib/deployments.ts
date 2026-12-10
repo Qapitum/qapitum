@@ -1,5 +1,6 @@
 import type { Address, Hex } from "viem";
 import {
+  ROBINHOOD_MAINNET_CONTRACTS,
   ROBINHOOD_MAINNET_EXTERNAL,
   evaluateReleaseGates,
   type ReleaseGateStatus,
@@ -75,13 +76,14 @@ export function getDeploymentConfig(chainId: SupportedQapitumChainId): ChainDepl
     const ov = overrides[4663];
     const factoryAddress =
       normalizeOptionalAddress(ov?.factoryAddress) ??
-      normalizeOptionalAddress(process.env.NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS);
-    const verifierAdapterAddress = normalizeOptionalAddress(
-      process.env.NEXT_PUBLIC_MAINNET_VERIFIER_ADAPTER_ADDRESS
-    );
-    const morphoAdapterAddress = normalizeOptionalAddress(
-      process.env.NEXT_PUBLIC_MAINNET_MORPHO_ADAPTER_ADDRESS
-    );
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS) ??
+      ROBINHOOD_MAINNET_CONTRACTS.vaultFactory;
+    const verifierAdapterAddress =
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_MAINNET_VERIFIER_ADAPTER_ADDRESS) ??
+      ROBINHOOD_MAINNET_CONTRACTS.pqVerifierAdapter;
+    const morphoAdapterAddress =
+      normalizeOptionalAddress(process.env.NEXT_PUBLIC_MAINNET_MORPHO_ADAPTER_ADDRESS) ??
+      ROBINHOOD_MAINNET_CONTRACTS.morphoAdapter;
     const rpcUrl =
       ov?.rpcUrl?.trim() ||
       process.env.NEXT_PUBLIC_MAINNET_RPC_URL?.trim() ||

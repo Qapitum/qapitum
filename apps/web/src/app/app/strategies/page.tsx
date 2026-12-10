@@ -3,7 +3,11 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowDownToLine, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
-import { QAPITUM_FEE_POLICY, ROBINHOOD_MAINNET_EXTERNAL } from "@qapitum/config";
+import {
+  QAPITUM_FEE_POLICY,
+  ROBINHOOD_MAINNET_CONTRACTS,
+  ROBINHOOD_MAINNET_EXTERNAL,
+} from "@qapitum/config";
 import { GlassBadge, GlassButton, GlassCard, HexDataPill } from "@qapitum/ui";
 import { AppSubNav } from "@/components/layout/AppSubNav";
 import { useQapitumApp } from "@/context/QapitumAppContext";
@@ -11,9 +15,9 @@ import { useQapitumApp } from "@/context/QapitumAppContext";
 export default function AppStrategiesPage() {
   const { liveTelemetry, telemetryLoading, refreshTelemetry, onchainVault } = useQapitumApp();
 
-  const currentFeeBps = onchainVault
+  const currentVaultFeeBps = onchainVault
     ? onchainVault.feeBps
-    : QAPITUM_FEE_POLICY.defaultInitialVaultFeeBps;
+    : QAPITUM_FEE_POLICY.mainnetVaultFeeBps;
 
   return (
     <div className="qp-container pt-8 pb-16">
@@ -84,12 +88,12 @@ export default function AppStrategiesPage() {
           </div>
 
           <div className="rounded-[10px] border border-line bg-sunken p-4 space-y-1">
-            <span className="text-fg-3">Direct Staking Fee</span>
+            <span className="text-fg-3">Fee Structure</span>
             <div className="text-base font-medium font-mono text-fg">
-              {(currentFeeBps / 100).toFixed(2)}% active (cap 10.00%)
+              0.00% direct · {(currentVaultFeeBps / 100).toFixed(2)}% PQ yield burn
             </div>
             <span className="text-[11px] text-fg-3">
-              0.00% on principal and 0.00% on direct ERC-4626 stakes
+              0.00% on principal; PQ vault yield fee burned to 0x...dEaD
             </span>
           </div>
 
@@ -110,13 +114,13 @@ export default function AppStrategiesPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="space-y-1.5">
             <div className="text-fg-3">Strategy Vault Contract</div>
             <HexDataPill
               value={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.address}
-              headChars={12}
-              tailChars={10}
+              headChars={10}
+              tailChars={8}
               href={ROBINHOOD_MAINNET_EXTERNAL.morphoUsdgVault.explorerUrl}
             />
           </div>
@@ -125,9 +129,19 @@ export default function AppStrategiesPage() {
             <div className="text-fg-3">Underlying USDG Asset Contract</div>
             <HexDataPill
               value={ROBINHOOD_MAINNET_EXTERNAL.usdg.address}
-              headChars={12}
-              tailChars={10}
+              headChars={10}
+              tailChars={8}
               href={ROBINHOOD_MAINNET_EXTERNAL.usdg.explorerUrl}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-fg-3">QapitumVaultFactory (Chain 4663)</div>
+            <HexDataPill
+              value={ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}
+              headChars={10}
+              tailChars={8}
+              href={`https://robinhoodchain.blockscout.com/address/${ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}`}
             />
           </div>
         </div>

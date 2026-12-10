@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import {
   QAPITUM_UPSTREAM_PINS,
   robinhoodMainnetChain,
+  ROBINHOOD_MAINNET_CONTRACTS,
   ROBINHOOD_MAINNET_EXTERNAL,
 } from "@qapitum/config";
 import { GlassBadge, HexDataPill } from "@qapitum/ui";
@@ -47,9 +48,9 @@ export default function TransparencyPage() {
         "Zero unlimited token approvals: every staking deposit approves only the exact USDG amount supplied in that operation.",
     },
     {
-      title: "Non-custodial exit & zero-default fee structure",
+      title: "Non-custodial exit & onchain yield burn",
       evidence:
-        "0.00% fee on direct ERC-4626 stakes and 0.00% fee on principal, with independent CLI recovery against any public RPC node.",
+        "0.00% fee on direct ERC-4626 stakes and 0.00% on principal; 3.00% (300 bps) fee on personal-vault realized yield burned directly to 0x...dEaD.",
     },
   ];
 
@@ -199,6 +200,89 @@ export default function TransparencyPage() {
           intro="The production contracts Qapitum integrates with on Robinhood Chain, each linked to Blockscout."
         >
           <div className="space-y-6">
+            <Ledger
+              caption="Deployed Qapitum protocol contracts"
+              rows={[
+                {
+                  label: "QapitumVaultFactory",
+                  sub: "CREATE2 personal vault factory · 300 bps yield burn",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.vaultFactory}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>,
+                },
+                {
+                  label: "PQVerifierAdapter",
+                  sub: "ML-DSA-44 pkBlob & signature adapter",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.pqVerifierAdapter}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.pqVerifierAdapter}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>,
+                },
+                {
+                  label: "MLDSA44Verifier",
+                  sub: "NIST FIPS 204 Cancun EVM verifier (24,032 B)",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.mldsa44Verifier}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.mldsa44Verifier}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>,
+                },
+                {
+                  label: "MorphoAdapter",
+                  sub: "Stateless Steakhouse USDG ERC-4626 adapter",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.morphoAdapter}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.morphoAdapter}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>,
+                },
+                {
+                  label: "Keccak-f[1600] Helper",
+                  sub: "Pinned f1600_170 runtime (21,622 B)",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.f1600Helper}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.f1600Helper}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Live</StatusMark>,
+                },
+                {
+                  label: "Realized Yield Burn Sink",
+                  sub: "Immutable 3.00% (300 bps) net yield burn address",
+                  value: (
+                    <HexDataPill
+                      value={ROBINHOOD_MAINNET_CONTRACTS.burnFeeRecipient}
+                      headChars={10}
+                      tailChars={8}
+                      href={`${explorerBase}/address/${ROBINHOOD_MAINNET_CONTRACTS.burnFeeRecipient}`}
+                    />
+                  ),
+                  status: <StatusMark tone="ok">Immutable</StatusMark>,
+                },
+              ]}
+            />
             <Ledger
               caption="Integrated contracts"
               rows={[

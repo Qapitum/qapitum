@@ -75,7 +75,7 @@ const signedExit = signVaultAuthorization(
     vault: vaultAddress,
     action: QapitumAuthAction.WITHDRAW_ASSETS,
     strategyAddress: "0xBeEff033F34C046626B8D0A041844C5d1A5409dd",
-    protocolFeeBps: 0,
+    protocolFeeBps: 300,
     targetAddress: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
     primaryAmount: 5_000_000_000n, // 5,000.000000 USDG
     recipient: destinationAddress,
@@ -90,15 +90,15 @@ const signedExit = signVaultAuthorization(
 
         <GlassCard tone="elevated" padding="lg" className="space-y-3">
           <h2 className="text-lg font-medium text-fg">
-            3. Deploying Protocol Contracts on Robinhood Chain (4663)
+            3. Live Mainnet Contracts on Robinhood Chain (4663)
           </h2>
           <pre className="rounded-[10px] bg-sunken border border-line p-4 font-mono text-xs text-fg-2 overflow-x-auto">
-{`# Automatically binds verified USDG (0x5fc5...d168) and Steakhouse USDG (0xBeEf...09dd) on Chain 4663
-cd contracts
-forge script script/DeployQapitum.s.sol:DeployQapitum \\
-  --rpc-url https://rpc.mainnet.chain.robinhood.com \\
-  --private-key $DEPLOYER_PRIVATE_KEY \\
-  --broadcast`}
+{`QapitumVaultFactory : 0x1C6A7ABb4CfD08304823fa3A4cBC350fe773e0D7
+PQVerifierAdapter   : 0x97FC22D7Acb42bE3183AAe82Cd3718598e774c08
+MLDSA44Verifier     : 0xa6658B79059c29E65e504eb137D998e98f4560Db
+MorphoAdapter       : 0x8aE137251BBF01BC762A7df8fc48C359B17Bc317
+f1600Helper         : 0xA4ED2f2902f7993592314BCFa7D9671FD446c21e
+Yield Burn Sink     : 0x000000000000000000000000000000000000dEaD (300 bps = 3.00% of net realized yield)`}
           </pre>
         </GlassCard>
 
